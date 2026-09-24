@@ -6,11 +6,22 @@ import { App } from "../App";
 describe("coronary workflow", () => {
   it("selects a segment and reveals intervention fields progressively", async () => {
     const user = userEvent.setup(); render(<App />);
+    const map = screen.getByRole("group", { name: "Interactive coronary artery map" });
+    expect(map.querySelector("image")?.getAttribute("href")).toMatch(/coronary-map\.jpg/);
+    expect(document.querySelector(".finding-dropdown")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "3 — Mid LAD" }));
     expect(screen.getByRole("heading", { name: "3. Mid LAD" })).toBeInTheDocument();
+    expect(document.querySelector(".finding-dropdown")).toBeInTheDocument();
+    expect(document.querySelector(".map-panel > .finding-dropdown")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "3 — Mid LAD" })).toHaveAttribute("aria-expanded", "true");
     expect(screen.queryByLabelText("Device diameter (mm)")).not.toBeInTheDocument();
     await user.click(screen.getByLabelText("Yes"));
     expect(screen.getByLabelText("Device diameter (mm)")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Close findings" }));
+    expect(document.querySelector(".finding-dropdown")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "3 — Mid LAD" }));
+    await user.keyboard("{Escape}");
+    expect(document.querySelector(".finding-dropdown")).not.toBeInTheDocument();
   });
   it("saves a finding, shows a marker, and lists it in summary", async () => {
     const user = userEvent.setup(); render(<App />);

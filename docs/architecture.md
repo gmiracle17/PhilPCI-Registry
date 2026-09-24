@@ -4,4 +4,4 @@ The renderer owns interaction and form state. It calls a `FindingRepository`, cu
 
 Electron enables context isolation, disables Node integration, and exposes only application metadata through the preload bridge. The renderer has no filesystem or unrestricted Node access.
 
-The SVG geometry and all segment metadata live in `coronarySegments.ts`. The paths are a UI reconstruction of the supplied reference, not an anatomically authoritative model. Clinical review can change path geometry, marker coordinates, names, and boundaries without rewriting the workflow.
+The supplied JPEG is displayed inside the coronary SVG. SVG centerlines in `coronarySegments.ts` sit over the actual image and provide vessel-shaped hit targets and selection highlights. Clinical review can change path geometry, marker coordinates, names, and boundaries without rewriting the workflow. The current segment mapping is a provisional UI interpretation of an unlabeled drawing.

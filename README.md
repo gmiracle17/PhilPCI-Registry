@@ -6,7 +6,7 @@ PhilPCI is a Windows desktop healthcare data-entry client for the Philippine PCI
 
 ## Current Phase
 
-Phase 1 — Interactive Coronary Artery Map. Physicians can select any of 11 configured coronary segments, record lesion and intervention details, save/edit/delete local findings, and review a procedure summary.
+Phase 1 — Interactive Coronary Artery Map. Physicians can select any of 11 configured coronary segments, open a floating finding editor, record lesion and intervention details, save/edit/delete local findings, and review a procedure summary.
 
 ## Tech Stack
 
@@ -55,7 +55,7 @@ npm run dist
 
 ## Coronary Map
 
-The SVG is a clean reconstruction based on the client-supplied `coronary-map.jpg`; the source image remains unchanged at the repository root. Each selectable segment has a separate centerline, a 28-pixel transparent hit target, hover/focus/selected states, and a non-color-only saved marker. Exact segment boundaries, PLB/PDA correspondence, and final labels remain subject to clinical validation.
+The actual client-supplied `coronary-map.jpg` is shown in the application and bundled into its production build. The original remains unchanged at the repository root. Separate SVG vessel paths are aligned over it, providing wide transparent hit targets, hover/focus/selected states, and non-color-only saved markers. The map occupies the full workspace width; selecting a vessel opens a temporary floating finding editor. Exact segment boundaries, PLB/PDA correspondence, and final labels remain subject to clinical validation.
 
 ## Persistence and API Integration
 

@@ -5,17 +5,17 @@ export interface CoronarySegmentDefinition {
 }
 
 export const coronarySegments: readonly CoronarySegmentDefinition[] = [
-  { id: 1, code: "LM", name: "Left Main", shortName: "Left Main", arteryGroup: "LM", svgPathId: "left-main", path: "M570 190 C610 195 650 205 690 215", marker: [625, 202] },
-  { id: 2, code: "pLAD", name: "Proximal LAD", shortName: "Prox LAD", arteryGroup: "LAD", svgPathId: "proximal-lad", path: "M690 215 C735 250 760 285 780 330", marker: [742, 270] },
-  { id: 3, code: "mLAD", name: "Mid LAD", shortName: "Mid LAD", arteryGroup: "LAD", svgPathId: "mid-lad", path: "M780 330 C810 385 840 445 855 510", marker: [818, 416] },
-  { id: 4, code: "dLAD", name: "Distal LAD", shortName: "Distal LAD", arteryGroup: "LAD", svgPathId: "distal-lad", path: "M855 510 C880 600 875 700 820 815", marker: [872, 655] },
-  { id: 5, code: "pLCX", name: "Proximal LCX", shortName: "Prox LCX", arteryGroup: "LCX", svgPathId: "proximal-lcx", path: "M690 215 C760 205 825 205 885 225", marker: [790, 211] },
-  { id: 6, code: "dLCX", name: "Distal LCX", shortName: "Distal LCX", arteryGroup: "LCX", svgPathId: "distal-lcx", path: "M885 225 C960 250 1015 285 1075 315", marker: [970, 262] },
-  { id: 7, code: "pRCA", name: "Proximal RCA", shortName: "Prox RCA", arteryGroup: "RCA", svgPathId: "proximal-rca", path: "M260 275 C220 330 175 385 145 445", marker: [205, 345] },
-  { id: 8, code: "mRCA", name: "Mid RCA", shortName: "Mid RCA", arteryGroup: "RCA", svgPathId: "mid-rca", path: "M145 445 C115 520 155 610 245 670", marker: [150, 550] },
-  { id: 9, code: "dRCA", name: "Distal RCA", shortName: "Distal RCA", arteryGroup: "RCA", svgPathId: "distal-rca", path: "M245 670 C335 730 450 735 555 690", marker: [400, 720] },
-  { id: 10, code: "PLB", name: "Posterolateral Branch / PLB", shortName: "PLB", arteryGroup: "RCA", svgPathId: "plb", path: "M555 690 C610 710 650 745 705 765", marker: [645, 735] },
-  { id: 11, code: "PDA", name: "Posterior Descending Artery / PDA", shortName: "PDA", arteryGroup: "RCA", svgPathId: "pda", path: "M555 690 C555 745 535 795 500 835", marker: [545, 770] },
+  { id: 1, code: "LM", name: "Left Main", shortName: "Left Main", arteryGroup: "LM", svgPathId: "left-main", path: "M444 147 C492 144 531 157 567 190", marker: [503, 154] },
+  { id: 2, code: "pLAD", name: "Proximal LAD", shortName: "Prox LAD", arteryGroup: "LAD", svgPathId: "proximal-lad", path: "M566 194 C559 225 546 245 544 270 C545 304 558 328 584 344", marker: [550, 275] },
+  { id: 3, code: "mLAD", name: "Mid LAD", shortName: "Mid LAD", arteryGroup: "LAD", svgPathId: "mid-lad", path: "M584 344 C610 367 607 391 633 418 C654 441 687 451 703 471", marker: [641, 422] },
+  { id: 4, code: "dLAD", name: "Distal LAD", shortName: "Distal LAD", arteryGroup: "LAD", svgPathId: "distal-lad", path: "M703 471 C714 497 722 504 760 519", marker: [731, 505] },
+  { id: 5, code: "pLCX", name: "Proximal LCX", shortName: "Prox LCX", arteryGroup: "LCX", svgPathId: "proximal-lcx", path: "M567 190 C606 211 638 231 678 217 C724 213 765 210 809 212", marker: [713, 215] },
+  { id: 6, code: "dLCX", name: "Distal LCX", shortName: "Distal LCX", arteryGroup: "LCX", svgPathId: "distal-lcx", path: "M809 212 C852 214 886 223 923 241 C944 250 962 256 978 258", marker: [905, 230] },
+  { id: 7, code: "pRCA", name: "Proximal RCA", shortName: "Prox RCA", arteryGroup: "RCA", svgPathId: "proximal-rca", path: "M266 274 C241 313 198 357 160 406 C143 429 131 452 128 478", marker: [182, 378] },
+  { id: 8, code: "mRCA", name: "Mid RCA", shortName: "Mid RCA", arteryGroup: "RCA", svgPathId: "mid-rca", path: "M128 478 C112 550 148 602 200 646 C237 678 273 695 315 703", marker: [166, 602] },
+  { id: 9, code: "dRCA", name: "Distal RCA", shortName: "Distal RCA", arteryGroup: "RCA", svgPathId: "distal-rca", path: "M315 703 C375 705 438 687 503 676 C543 670 558 660 576 656", marker: [464, 684] },
+  { id: 10, code: "PLB", name: "Posterolateral Branch / PLB", shortName: "PLB", arteryGroup: "RCA", svgPathId: "plb", path: "M576 656 C598 653 612 660 629 663", marker: [614, 657] },
+  { id: 11, code: "PDA", name: "Posterior Descending Artery / PDA", shortName: "PDA", arteryGroup: "RCA", svgPathId: "pda", path: "M374 707 C408 737 448 764 481 767 C520 765 544 759 558 730 C568 713 579 711 591 709", marker: [488, 764] },
 ] as const;
 
 export const getSegment = (id: number) => coronarySegments.find((segment) => segment.id === id);
