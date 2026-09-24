@@ -1,0 +1,4 @@
+:root { font-family: Inter, "Segoe UI", sans-serif; color: #1f2933; background: #f7f8fa; }
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 1024px; min-height: 720px; }
+button, input, select, textarea { font: inherit; }
