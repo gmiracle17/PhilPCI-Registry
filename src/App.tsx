@@ -21,11 +21,10 @@ export function App() {
     document.addEventListener("keydown", closeOnEscape);
     return () => document.removeEventListener("keydown", closeOnEscape);
   }, []);
-  return <div className="app-shell"><header className="app-header"><div className="brand-mark">P</div><div><strong>PhilPCI</strong><span>Philippine PCI Registry</span></div><p>Coronary Procedure Registry</p></header>
-    <main className="workspace"><div className="page-title"><div><span className="eyebrow">Phase 1 · Procedure entry</span><h1>Coronary Artery Map</h1><p>Select a vessel in the map to enter or review its finding.</p></div><button onClick={() => setSummary(!summary)}>{summary ? "Return to map" : `View summary (${findings.length})`}</button></div>
+  return <div className="app-shell"><header className="app-header"><div className="brand-mark">P</div><div><strong>PhilPCI</strong><span>Philippine PCI Registry</span></div><p>Coronary procedure</p></header>
+    <main className="workspace"><div className="page-title"><div><span className="eyebrow">Procedure entry</span><h1>Coronary artery map</h1><p>Choose a labeled segment to record or review its findings.</p></div><button className="summary-button" onClick={() => setSummary(!summary)}>{summary ? "Back to map" : `Findings summary  ·  ${findings.length}`}</button></div>
       {error && <div className="alert" role="alert">{error}</div>}
       {summary ? <FindingsSummary findings={findings} onEdit={edit} onClose={() => setSummary(false)} /> : <section className="map-panel"><CoronaryMap selectedId={selectedId} findingSegmentIds={marked} onSelect={(id) => setSelectedId((current) => current === id ? null : id)} />
-        {selected && <div id="finding-dropdown" className={`finding-dropdown ${selected.marker[0] < 640 ? "dropdown-right" : "dropdown-left"}`} role="region" aria-label={`${selected.name} finding editor`}><div className="dropdown-topline"><span>Finding for selected vessel</span><button type="button" aria-label="Close findings" onClick={() => setSelectedId(null)}>Close ×</button></div><FindingForm key={selected.id} segment={selected} finding={finding} saving={status === "saving"} onSave={(draft: FindingDraft) => save(draft, finding)} onDelete={finding ? () => remove(finding.id) : undefined} /></div>}
-        <p className="clinical-note">Map image supplied by the client. Segment boundaries require clinical validation.</p></section>}
-    </main><footer>PhilPCI Frontend · Local development repository · No clinical decision support</footer></div>;
+        {selected && <div id="finding-dropdown" className="finding-dropdown" role="region" aria-label={`${selected.name} finding editor`}><div className="dropdown-topline"><div><span className="eyebrow">Segment {selected.id}</span><strong>{selected.name}</strong></div><button type="button" aria-label="Close findings" onClick={() => setSelectedId(null)}>Close ×</button></div><FindingForm key={selected.id} segment={selected} finding={finding} saving={status === "saving"} onSave={(draft: FindingDraft) => save(draft, finding)} onDelete={finding ? () => remove(finding.id) : undefined} /></div>}</section>}
+    </main></div>;
 }

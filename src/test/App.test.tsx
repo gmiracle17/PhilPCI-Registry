@@ -8,9 +8,11 @@ describe("coronary workflow", () => {
     const user = userEvent.setup(); render(<App />);
     const map = screen.getByRole("group", { name: "Interactive coronary artery map" });
     expect(map.querySelector("image")?.getAttribute("href")).toMatch(/coronary-map\.jpg/);
+    expect(map.querySelectorAll(".segment-label")).toHaveLength(11);
+    expect(screen.getByText("Prox RCA")).toBeInTheDocument();
     expect(document.querySelector(".finding-dropdown")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "3 — Mid LAD" }));
-    expect(screen.getByRole("heading", { name: "3. Mid LAD" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Mid LAD finding editor" })).toBeInTheDocument();
     expect(document.querySelector(".finding-dropdown")).toBeInTheDocument();
     expect(document.querySelector(".map-panel > .finding-dropdown")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "3 — Mid LAD" })).toHaveAttribute("aria-expanded", "true");
@@ -31,7 +33,8 @@ describe("coronary workflow", () => {
     await user.click(screen.getByRole("button", { name: "Save finding" }));
     await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
     expect(screen.getByRole("button", { name: /Mid LAD, finding recorded/ })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /View summary/ }));
+    expect(document.querySelector(".segment.is-selected .segment-saved")).toHaveTextContent("✓");
+    await user.click(screen.getByRole("button", { name: /Findings summary/ }));
     expect(screen.getByRole("cell", { name: "Mid LAD" })).toBeInTheDocument();
   });
 });

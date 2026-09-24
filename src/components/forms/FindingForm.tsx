@@ -3,7 +3,7 @@ import type { CoronaryFinding, FindingDraft, LesionType, Calcification, DeviceTy
 import type { CoronarySegmentDefinition } from "../../config/coronarySegments";
 import { validateFinding, type FindingErrors } from "../../validation/findingValidation";
 
-const emptyDraft = (segmentId: number): FindingDraft => ({ segmentId, lesionType: "A", lesionLengthMm: 0, stenosisPercent: 0, calcification: "none", notes: "", intervention: { performed: false, ivus: false, oct: false, rotationalAtherectomy: false, orbitalAtherectomy: false, intravascularLithotripsy: false } });
+const emptyDraft = (segmentId: number): FindingDraft => ({ segmentId, lesionType: "A", lesionLengthMm: Number.NaN, stenosisPercent: Number.NaN, calcification: "none", notes: "", intervention: { performed: false, ivus: false, oct: false, rotationalAtherectomy: false, orbitalAtherectomy: false, intravascularLithotripsy: false } });
 interface Props { segment: CoronarySegmentDefinition; finding?: CoronaryFinding; saving: boolean; onSave(draft: FindingDraft): Promise<void>; onDelete?(): Promise<void>; }
 export function FindingForm({ segment, finding, saving, onSave, onDelete }: Props) {
   const [draft, setDraft] = useState<FindingDraft>(() => finding ?? emptyDraft(segment.id));
@@ -12,12 +12,12 @@ export function FindingForm({ segment, finding, saving, onSave, onDelete }: Prop
   const intervention = (patch: Partial<FindingDraft["intervention"]>) => setDraft((current) => ({ ...current, intervention: { ...current.intervention, ...patch } }));
   const submit = async (event: FormEvent) => { event.preventDefault(); const next = validateFinding(draft); setErrors(next); if (Object.keys(next).length === 0) await onSave(draft); };
   return <form className="finding-form" onSubmit={(event) => void submit(event)} noValidate>
-    <div className="panel-heading"><div><span className="eyebrow">Selected segment</span><h2>{segment.id}. {segment.name}</h2></div>{finding && <span className="saved-badge">Saved</span>}</div>
+    <div className="panel-heading"><div><h2>Finding details</h2><p>Enter the lesion details for {segment.name}.</p></div>{finding && <span className="saved-badge">Saved</span>}</div>
     <fieldset><legend>Lesion information</legend><div className="form-grid">
       <label>Lesion type<select value={draft.lesionType} onChange={(e) => setDraft({ ...draft, lesionType: e.target.value as LesionType })}>{["A", "B1", "B2", "C"].map((v) => <option key={v}>{v}</option>)}</select></label>
       <label>Calcification<select value={draft.calcification} onChange={(e) => setDraft({ ...draft, calcification: e.target.value as Calcification })}>{["none", "mild", "moderate", "severe"].map((v) => <option key={v} value={v}>{v[0].toUpperCase() + v.slice(1)}</option>)}</select></label>
-      <label>Lesion length (mm)<input aria-label="Lesion length (mm)" type="number" min="0" step="0.1" value={draft.lesionLengthMm} onChange={(e) => setDraft({ ...draft, lesionLengthMm: e.target.valueAsNumber })} />{errors.lesionLengthMm && <small className="error">{errors.lesionLengthMm}</small>}</label>
-      <label>Stenosis (%)<input aria-label="Stenosis (%)" type="number" min="0" max="100" value={draft.stenosisPercent} onChange={(e) => setDraft({ ...draft, stenosisPercent: e.target.valueAsNumber })} />{errors.stenosisPercent && <small className="error">{errors.stenosisPercent}</small>}</label>
+      <label>Lesion length (mm)<input aria-label="Lesion length (mm)" type="number" min="0" step="0.1" placeholder="Enter length" value={Number.isNaN(draft.lesionLengthMm) ? "" : draft.lesionLengthMm} onChange={(e) => setDraft({ ...draft, lesionLengthMm: e.target.valueAsNumber })} />{errors.lesionLengthMm && <small className="error">{errors.lesionLengthMm}</small>}</label>
+      <label>Stenosis (%)<input aria-label="Stenosis (%)" type="number" min="0" max="100" placeholder="Enter percent" value={Number.isNaN(draft.stenosisPercent) ? "" : draft.stenosisPercent} onChange={(e) => setDraft({ ...draft, stenosisPercent: e.target.valueAsNumber })} />{errors.stenosisPercent && <small className="error">{errors.stenosisPercent}</small>}</label>
     </div><label>Notes<textarea rows={2} value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} /></label></fieldset>
     <fieldset><legend>Intervention</legend><div className="choice-row"><label><input type="radio" name="performed" checked={!draft.intervention.performed} onChange={() => intervention({ performed: false })} /> No</label><label><input type="radio" name="performed" checked={draft.intervention.performed} onChange={() => intervention({ performed: true })} /> Yes</label></div>
     {draft.intervention.performed && <div className="intervention-fields"><div className="form-grid">

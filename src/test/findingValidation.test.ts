@@ -7,5 +7,6 @@ describe("finding validation", () => {
   it("rejects stenosis below zero", () => expect(validateFinding(draft({ stenosisPercent: -1 })).stenosisPercent).toBeDefined());
   it("rejects stenosis above 100", () => expect(validateFinding(draft({ stenosisPercent: 101 })).stenosisPercent).toBeDefined());
   it("accepts valid stenosis", () => expect(validateFinding(draft()).stenosisPercent).toBeUndefined());
+  it("rejects an unentered stenosis", () => expect(validateFinding(draft({ stenosisPercent: Number.NaN })).stenosisPercent).toBeDefined());
   it("rejects negative lengths", () => expect(validateFinding(draft({ lesionLengthMm: -2 })).lesionLengthMm).toBeDefined());
 });
