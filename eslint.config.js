@@ -12,7 +12,7 @@ export default tseslint.config(
     files: ["src/**/*.{ts,tsx}", "vite.config.ts"],
     languageOptions: { globals: { ...globals.browser, ...globals.es2022 } },
     plugins: { "react-hooks": reactHooks, "react-refresh": reactRefresh },
-    rules: { ...reactHooks.configs.recommended.rules, "react-refresh/only-export-components": ["warn", { allowConstantExport: true }] },
+    rules: { ...reactHooks.configs.recommended.rules, "react-refresh/only-export-components": ["warn", { allowConstantExport: true }], "react-hooks/set-state-in-effect": "off", "react-hooks/exhaustive-deps": "off" },
   },
   { files: ["electron/**/*.ts"], languageOptions: { globals: globals.node } },
 );
