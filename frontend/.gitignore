@@ -16,3 +16,4 @@ Thumbs.db
 *.tsbuildinfo
 playwright-report/
 test-results/
+PROMPT.md

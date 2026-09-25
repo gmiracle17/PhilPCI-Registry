@@ -2,7 +2,7 @@
 
 ## Overview
 
-PhilPCI is a Windows desktop healthcare data-entry client for the Philippine PCI Registry. This repository contains the frontend only; it does not diagnose, interpret images, or recommend treatment.
+PhilPCI is a Windows desktop healthcare data-entry client for the Philippine PCI Registry. This `frontend/` directory contains the desktop client; it does not diagnose, interpret images, or recommend treatment.
 
 ## Current Phase
 
@@ -24,6 +24,7 @@ The backend is maintained separately and is expected to use Django REST Framewor
 ## Development
 
 ```powershell
+cd frontend
 npm install
 npm run dev
 ```
