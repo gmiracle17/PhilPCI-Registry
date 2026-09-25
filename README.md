@@ -6,7 +6,7 @@ PhilPCI is a Windows desktop healthcare data-entry client for the Philippine PCI
 
 ## Current Phase
 
-Phase 1 — Interactive Coronary Artery Map. Physicians can select any of 11 configured coronary segments, open a floating finding editor, record lesion and intervention details, save/edit/delete local findings, and review a procedure summary.
+Phase 1 — Interactive Coronary Artery Map. The app opens on a local access screen, then physicians can select any of 11 configured coronary segments, open a contextual finding editor, record lesion and intervention details, save/edit/delete local findings, and review a procedure summary. The access screen is not a sign-in: no identity is verified until the backend authentication service is integrated.
 
 ## Tech Stack
 
@@ -28,7 +28,7 @@ npm install
 npm run dev
 ```
 
-`npm run dev` starts Vite and launches the Electron application. The supported minimum viewport is 1024 × 720.
+`npm run dev` starts Vite and launches the Electron application. The layout adapts to smaller laptop windows, though a wider window is preferable for the map and finding editor together.
 
 ## Quality Commands
 
@@ -46,6 +46,7 @@ npm run dist
 
 - `electron/` — secure main process and minimal preload bridge
 - `src/components/coronary/` — SVG map and accessible segments
+- `src/components/home/` — local access screen
 - `src/components/forms/` — finding entry workflow
 - `src/config/` — centralized 11-segment model and SVG geometry
 - `src/models/` — clinical data-entry types
@@ -55,7 +56,7 @@ npm run dist
 
 ## Coronary Map
 
-The actual client-supplied `coronary-map.jpg` is shown in the application and bundled into its production build. The original remains unchanged at the repository root. Separate SVG vessel paths are aligned over it, providing wide transparent hit targets and 11 permanently visible, numbered segment labels connected to their vessels. Selected and saved segments have distinct visual states, including a checkmark for saved findings. Selecting a segment opens a temporary bottom editor. Exact segment boundaries, PLB/PDA correspondence, and final labels remain subject to clinical validation.
+The actual client-supplied `coronary-map.jpg` is shown in the application and bundled into its production build. The original remains unchanged at the repository root. Separate SVG vessel paths are aligned over it, with wide transparent hit targets and faint visible traces. Hover or keyboard focus reveals the segment name; selection strengthens the trace and opens a compact editor beside the vessel. Saved findings have a check marker. Exact segment boundaries, PLB/PDA correspondence, and final labels remain subject to clinical validation.
 
 ## Persistence and API Integration
 
