@@ -56,7 +56,7 @@ npm run dist
 
 ## Coronary Map
 
-The actual client-supplied `coronary-map.jpg` is shown in the application and bundled into its production build. The original remains unchanged at the repository root. Separate SVG vessel paths are aligned over it, with wide transparent hit targets and faint visible traces. Hover or keyboard focus reveals the segment name; selection strengthens the trace and opens a compact editor beside the vessel. Saved findings have a check marker. Exact segment boundaries, PLB/PDA correspondence, and final labels remain subject to clinical validation.
+The actual client-supplied `coronary-map.jpg` is shown in the application and bundled into its production build. The original remains unchanged at the repository root. Separate SVG vessel paths are traced against its visible vessel strokes, with wide transparent hit targets and clearly visible selection lines. Hover or keyboard focus reveals the segment name; selection strengthens the trace and opens a compact editor beside the vessel. A segment picker in the toolbar offers a precise alternative to pointer selection. Saved findings have a check marker. Exact segment boundaries, PLB/PDA correspondence, and final labels remain subject to clinical validation.
 
 ## Persistence and API Integration
 

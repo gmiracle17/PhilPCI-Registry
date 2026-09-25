@@ -6,12 +6,13 @@ import { App } from "../App";
 describe("coronary workflow", () => {
   it("selects a segment and reveals intervention fields progressively", async () => {
     const user = userEvent.setup(); render(<App />);
-    expect(screen.getByRole("heading", { name: "Continue to PhilPCI" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Open local workspace" })).toBeInTheDocument();
     expect(screen.getByText("No account sign-in is connected yet")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Open coronary map/ }));
     const map = screen.getByRole("group", { name: "Interactive coronary artery map" });
     expect(map.querySelector("image")?.getAttribute("href")).toMatch(/coronary-map\.jpg/);
     expect(map.querySelectorAll(".segment-line")).toHaveLength(11);
+    expect(screen.getByRole("combobox", { name: "Find a coronary segment" })).toBeInTheDocument();
     expect(map.querySelector(".segment-label")).not.toBeInTheDocument();
     expect(document.querySelector(".finding-popover")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "3 — Mid LAD" }));
@@ -52,5 +53,12 @@ describe("coronary workflow", () => {
     vessel.focus();
     await user.keyboard("{Enter}");
     expect(screen.getByRole("dialog", { name: "Proximal LAD finding editor" })).toBeInTheDocument();
+  });
+  it("can find a segment without precise pointer targeting", async () => {
+    const user = userEvent.setup(); render(<App />);
+    await user.click(screen.getByRole("button", { name: /Open coronary map/ }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Find a coronary segment" }), "8");
+    expect(screen.getByRole("dialog", { name: "Mid RCA finding editor" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "8 — Mid RCA" })).toHaveAttribute("aria-expanded", "true");
   });
 });

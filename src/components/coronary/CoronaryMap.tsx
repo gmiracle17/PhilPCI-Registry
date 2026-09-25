@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { coronarySegments, type CoronarySegmentDefinition } from "../../config/coronarySegments";
 import { CoronarySegment, type ScreenPoint } from "./CoronarySegment";
 import coronaryImage from "../../../coronary-map.jpg";
@@ -10,6 +10,7 @@ interface Props {
 }
 
 export function CoronaryMap({ selectedId, findingSegmentIds, onSelect }: Props) {
+  const svgRef = useRef<SVGSVGElement>(null);
   const [hovered, setHovered] = useState<{ segment: CoronarySegmentDefinition; point: ScreenPoint } | null>(null);
   const hover = (segment: CoronarySegmentDefinition | null, point?: ScreenPoint) => {
     setHovered(segment && point ? { segment, point } : null);
@@ -18,14 +19,25 @@ export function CoronaryMap({ selectedId, findingSegmentIds, onSelect }: Props) 
     setHovered(null);
     onSelect(id, point);
   };
+  const selectFromList = (id: number) => {
+    const segment = coronarySegments.find((item) => item.id === id);
+    const bounds = svgRef.current?.getBoundingClientRect();
+    if (!segment || !bounds) return;
+    select(id, { x: bounds.left + segment.marker[0] / 1280 * bounds.width, y: bounds.top + segment.marker[1] / 922 * bounds.height });
+  };
 
   return <div className="map-wrap">
     <div className="map-toolbar">
-      <span>Coronary map</span>
-      <span>Hover to identify · Click a vessel to record</span>
+      <span>Select a vessel on the map</span>
+      <label className="segment-picker-label">Or find a segment
+        <select aria-label="Find a coronary segment" value={selectedId ?? ""} onChange={(event) => selectFromList(Number(event.target.value))}>
+          <option value="">Choose segment</option>
+          {coronarySegments.map((segment) => <option key={segment.id} value={segment.id}>{segment.name}</option>)}
+        </select>
+      </label>
     </div>
     {/* Interactive SVG derived from client-provided coronary map reference. Final coronary segment boundaries remain subject to clinical validation. */}
-    <svg className="coronary-map" viewBox="0 0 1280 922" role="group" aria-label="Interactive coronary artery map">
+    <svg ref={svgRef} className="coronary-map" viewBox="0 0 1280 922" role="group" aria-label="Interactive coronary artery map">
       <image href={coronaryImage} x="0" y="0" width="1280" height="922" preserveAspectRatio="xMidYMid meet" aria-hidden="true" pointerEvents="none" />
       {coronarySegments.map((segment) => <CoronarySegment
         key={segment.id}

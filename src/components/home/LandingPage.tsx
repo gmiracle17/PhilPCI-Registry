@@ -1,5 +1,3 @@
-import coronaryImage from "../../../coronary-map.jpg";
-
 interface Props {
   findingCount: number;
   onOpenMap(): void;
@@ -12,17 +10,16 @@ export function LandingPage({ findingCount, onOpenMap, onReview }: Props) {
     <div className="access-intro">
       <div className="access-intro-copy">
         <p className="access-overline">Philippine PCI Registry</p>
-        <h1>Coronary findings, clearly recorded.</h1>
-        <p>A focused workspace for entering lesion and intervention details on the coronary map.</p>
+        <h1>Coronary procedure documentation</h1>
+        <p>Record lesions and interventions against the coronary map, then review the procedure summary.</p>
       </div>
-      <img className="access-illustration" src={coronaryImage} alt="" aria-hidden="true" />
-      <p className="access-illustration-note">Coronary map · Segment boundaries pending clinical validation</p>
+      <p className="access-illustration-note">Phase 1 · Local procedure entry</p>
     </div>
     <div className="access-entry">
       <div className="access-card">
         <p className="access-card-kicker">Local workspace</p>
-        <h2 id="access-title">Continue to PhilPCI</h2>
-        <p className="access-description">Open the procedure entry workspace on this device.</p>
+        <h2 id="access-title">Open local workspace</h2>
+        <p className="access-description">Select coronary segments, enter findings, and review the procedure summary.</p>
         <div className="access-status" role="status">
           <span className="status-dot" aria-hidden="true" />
           <span><strong>Local mode</strong><small>No account sign-in is connected yet</small></span>

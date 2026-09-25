@@ -24,7 +24,7 @@ export function FindingPopover({ segment, anchor, finding, saving, onClose, onSa
     const place = () => {
       const margin = 16;
       const gap = 14;
-      const width = element.offsetWidth || 390;
+      const width = element.offsetWidth || 348;
       const height = element.offsetHeight || 460;
       const fitsLeft = anchor.x - gap - width >= margin;
       const fitsRight = anchor.x + gap + width <= window.innerWidth - margin;
