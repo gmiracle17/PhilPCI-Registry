@@ -7,9 +7,9 @@ import { FindingsSummary } from "./components/summary/FindingsSummary";
 import { getSegment } from "./config/coronarySegments";
 import { useFindings } from "./hooks/useFindings";
 import type { FindingDraft } from "./models/finding";
-import { LocalFindingRepository } from "./repositories/LocalFindingRepository";
+import { ElectronFindingRepository } from "./repositories/ElectronFindingRepository";
 
-const repository = new LocalFindingRepository();
+const repository = new ElectronFindingRepository();
 interface Selection { id: number; anchor: ScreenPoint; fromSummary?: boolean }
 type View = "home" | "map" | "summary";
 

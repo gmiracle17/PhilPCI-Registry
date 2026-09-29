@@ -1,8 +1,19 @@
-import { app, BrowserWindow } from "electron";
+import { app, BrowserWindow, ipcMain } from "electron";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
+const API = "http://127.0.0.1:8765/api";
+
+async function api(endpoint: string, method = "GET", body?: unknown): Promise<unknown> {
+  const res = await fetch(`${API}${endpoint}`, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`API ${res.status}: ${await res.text()}`);
+  return res.status === 204 ? null : res.json();
+}
 
 function createWindow(): void {
   const window = new BrowserWindow({
@@ -13,7 +24,7 @@ function createWindow(): void {
     backgroundColor: "#f7f8fa",
     title: "PhilPCI",
     webPreferences: {
-      preload: path.join(root, "preload.js"),
+      preload: path.join(root, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -25,6 +36,18 @@ function createWindow(): void {
 }
 
 void app.whenReady().then(() => {
+  ipcMain.handle("patients:list", () => api("/patients/"));
+  ipcMain.handle("patients:create", (_e, data) => api("/patients/", "POST", data));
+  ipcMain.handle("procedures:list", () => api("/procedures/"));
+  ipcMain.handle("procedures:create", (_e, data) => api("/procedures/", "POST", data));
+
+  ipcMain.handle("findings:list", () => api("/findings/"));
+  ipcMain.handle("findings:get", (_e, id: string) => api(`/findings/${encodeURIComponent(id)}/`));
+  ipcMain.handle("findings:save", (_e, finding: { id: string }) =>
+    api(`/findings/${encodeURIComponent(finding.id)}/`, "PUT", finding));
+  ipcMain.handle("findings:delete", (_e, id: string) =>
+    api(`/findings/${encodeURIComponent(id)}/`, "DELETE"));
+
   createWindow();
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
