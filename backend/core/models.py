@@ -6,14 +6,26 @@ class Patient(models.Model):
     class Sex(models.TextChoices):
         MALE = 'M', 'Male'
         FEMALE = 'F', 'Female'
+        OTHER = 'O', 'Other'
 
-    initials = models.CharField(max_length=10)
+    initials = models.CharField(max_length=10, blank=True)
     patient_code = models.CharField(max_length=30, unique=True)
+    first_name = models.CharField(max_length=50, blank=True)
+    last_name = models.CharField(max_length=50, blank=True)
+    date_of_birth = models.DateField(blank=True, null=True)
     age = models.PositiveSmallIntegerField(blank=True, null=True)
     sex = models.CharField(max_length=1, choices=Sex.choices, blank=True)
 
     def __str__(self):
-        return f"{self.patient_code} ({self.initials})"
+        return f"{self.patient_code} ({self.first_name} {self.last_name})"
+
+
+class Cardiologist(models.Model):
+    first_name = models.CharField(max_length=50, blank=True)
+    last_name = models.CharField(max_length=50, blank=True)
+
+    def __str__(self):
+        return f"Dr. {self.first_name} {self.last_name}".strip()
 
 
 class PciProcedure(models.Model):
@@ -26,6 +38,39 @@ class PciProcedure(models.Model):
 
     def __str__(self):
         return f"PCI for {self.patient.patient_code} at {self.performed_at}"
+
+
+class StemiEpisode(models.Model):
+    patient = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name='episodes')
+    cardiologist = models.ForeignKey(
+        Cardiologist, 
+        on_delete=models.SET_NULL, 
+        blank=True, 
+        null=True, 
+        related_name='episodes'
+    )
+    index_chest_pain_date = models.DateTimeField(blank=True, null=True)
+    er_consult_date = models.DateTimeField(blank=True, null=True)
+    pci_date = models.DateTimeField(blank=True, null=True)
+    grace_score = models.IntegerField(blank=True, null=True)
+    heart_failure_functional_class_pre_index_stemi = models.CharField(max_length=50, blank=True)
+    active_chest_pain_at_pci = models.BooleanField(default=False, blank=True, null=True)
+    concomitant_nontb_infection = models.CharField(max_length=50, blank=True)
+
+    @property
+    def time_between_indexchestpain_erconsult(self):
+        if self.er_consult_date and self.index_chest_pain_date:
+            return self.er_consult_date - self.index_chest_pain_date
+        return None
+
+    @property
+    def time_between_indexchestpain_pci(self):
+        if self.pci_date and self.index_chest_pain_date:
+            return self.pci_date - self.index_chest_pain_date
+        return None
+
+    def __str__(self):
+        return f"STEMI Episode for Patient #{self.patient.patient_code}"
 
 
 class Lesion(models.Model):
@@ -122,3 +167,63 @@ class Finding(models.Model):
 
     def __str__(self):
         return f"Finding {self.id} (Segment {self.segment_id})"
+
+
+class ComorbidityType(models.Model):
+    name = models.CharField(max_length=100, unique=True)
+
+    def __str__(self):
+        return self.name
+
+
+class PatientComorbidity(models.Model):
+    patient = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name='comorbidities')
+    comorbidity = models.ForeignKey(ComorbidityType, on_delete=models.CASCADE)
+    details = models.CharField(max_length=100, blank=True, null=True)
+
+    class Meta:
+        unique_together = ('patient', 'comorbidity')
+        verbose_name_plural = 'Patient comorbidities'
+
+    def __str__(self):
+        return f"{self.patient.patient_code} - {self.comorbidity.name}"
+
+
+class SmokingHistory(models.Model):
+    class SmokingStatus(models.TextChoices):
+        CURRENT = 'Current Smoker', 'Current Smoker'
+        PAST = 'Past Smoker', 'Past Smoker'
+        NEVER = 'Never Smoked', 'Never Smoked'
+
+    patient = models.OneToOneField(
+        Patient, 
+        on_delete=models.CASCADE, 
+        primary_key=True, 
+        related_name='smoking_history'
+    )
+    smoking = models.CharField(max_length=20, choices=SmokingStatus.choices)
+    age_started_smoking = models.IntegerField(blank=True, null=True)
+    age_stopped = models.IntegerField(blank=True, null=True)
+    total_packyears_lifetime = models.IntegerField(blank=True, null=True)
+
+    def __str__(self):
+        return f"{self.patient.patient_code} - {self.smoking}"
+
+
+class AlcoholHistory(models.Model):
+    class AlcoholIntakeStatus(models.TextChoices):
+        CURRENT = 'Current Drinker', 'Current Drinker'
+        PAST = 'Past Drinker', 'Past Drinker'
+        NEVER = 'Never Drank', 'Never Drank'
+
+    patient = models.OneToOneField(
+        Patient, 
+        on_delete=models.CASCADE, 
+        primary_key=True, 
+        related_name='alcohol_history'
+    )
+    alcohol_intake = models.CharField(max_length=20, choices=AlcoholIntakeStatus.choices)
+    history_of_binge = models.IntegerField(blank=True, null=True)
+
+    def __str__(self):
+        return f"{self.patient.patient_code} - {self.alcohol_intake}"
