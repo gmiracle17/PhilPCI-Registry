@@ -6,7 +6,7 @@ PhilPCI is a Windows desktop healthcare data-entry client for the Philippine PCI
 
 ## Current Phase
 
-Phase 1 — Interactive Coronary Artery Map. The app opens on a local access screen, then physicians can select any of 11 configured coronary segments, open a contextual finding editor, record lesion and intervention details, save/edit/delete local findings, and review a procedure summary. The access screen is not a sign-in: no identity is verified until the backend authentication service is integrated.
+Phase 1 — Interactive Coronary Artery Map. The app opens directly on the coronary map. Physicians can select any of 11 configured segments to open a contextual finding editor, record lesion and intervention details, and save/edit/delete local findings. The Findings page supports review and filtering; the Procedure summary page presents a read-only overview. No clinician identity is verified until backend authentication is integrated.
 
 ## Tech Stack
 
@@ -47,7 +47,6 @@ npm run dist
 
 - `electron/` — secure main process and minimal preload bridge
 - `src/components/coronary/` — SVG map and accessible segments
-- `src/components/home/` — local access screen
 - `src/components/forms/` — finding entry workflow
 - `src/config/` — centralized 11-segment model and SVG geometry
 - `src/models/` — clinical data-entry types

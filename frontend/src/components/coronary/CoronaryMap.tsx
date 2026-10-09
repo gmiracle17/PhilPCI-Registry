@@ -28,10 +28,10 @@ export function CoronaryMap({ selectedId, findingSegmentIds, onSelect }: Props) 
 
   return <div className="map-wrap">
     <div className="map-toolbar">
-      <span>Select a vessel on the map</span>
-      <label className="segment-picker-label">Or find a segment
+      <div className="map-heading"><h2>Coronary anatomy</h2><span aria-label="Interactive map information" title="Select a vessel line or use the segment list">ⓘ</span></div>
+      <label className="segment-picker-label">
         <select aria-label="Find a coronary segment" value={selectedId ?? ""} onChange={(event) => selectFromList(Number(event.target.value))}>
-          <option value="">Choose segment</option>
+          <option value="">All segments</option>
           {coronarySegments.map((segment) => <option key={segment.id} value={segment.id}>{segment.name}</option>)}
         </select>
       </label>
@@ -51,6 +51,6 @@ export function CoronaryMap({ selectedId, findingSegmentIds, onSelect }: Props) 
     {hovered && <div className="map-tooltip" role="status" style={{ left: hovered.point.x + 12, top: hovered.point.y - 42 }}>
       {hovered.segment.name}
     </div>}
-    <div className="map-legend"><span><i className="legend-available" /> Selectable vessel</span><span><i className="legend-selected" /> Selected</span><span><i className="legend-finding">✓</i> Finding saved</span></div>
+    <div className="map-legend"><span><i className="legend-available" /> Available <small>Click to record</small></span><span><i className="legend-finding" /> Has finding <small>Click to view or edit</small></span><span><i className="legend-selected" /> Selected <small>Segment selected</small></span></div>
   </div>;
 }

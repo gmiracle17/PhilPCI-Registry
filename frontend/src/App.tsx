@@ -2,45 +2,72 @@ import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { CoronaryMap } from "./components/coronary/CoronaryMap";
 import type { ScreenPoint } from "./components/coronary/CoronarySegment";
 import { FindingPopover } from "./components/forms/FindingPopover";
-import { LandingPage } from "./components/home/LandingPage";
 import { FindingsSummary } from "./components/summary/FindingsSummary";
-import { getSegment } from "./config/coronarySegments";
+import { coronarySegments, getSegment } from "./config/coronarySegments";
 import { useFindings } from "./hooks/useFindings";
 import type { FindingDraft } from "./models/finding";
 import { ElectronFindingRepository } from "./repositories/ElectronFindingRepository";
+import { LocalFindingRepository } from "./repositories/LocalFindingRepository";
 
-const repository = new ElectronFindingRepository();
+const repository = window.philPCI ? new ElectronFindingRepository() : new LocalFindingRepository();
 interface Selection { id: number; anchor: ScreenPoint; fromSummary?: boolean }
-type View = "home" | "map" | "summary";
+type View = "workspace" | "findings" | "summary";
+
+function SidebarIcon({ name }: { name: View }) {
+  if (name === "workspace") return <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>;
+  if (name === "findings") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H5V3z"/><path d="M15 3v5h4M8 12h8M8 16h8"/></svg>;
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5H5v16h14V5h-3M9 3h6l1 4H8zM8 12h8M8 16h6"/></svg>;
+}
+
+function ProcedureStatus({ count }: { count: number }) {
+  return <div className="procedure-status" aria-label="Current procedure status">
+    <div className="status-stat"><span className="status-icon" aria-hidden="true">▤</span><span><small>Findings recorded</small><strong>{count} <em>of {coronarySegments.length} segments</em></strong></span></div>
+    <div className="status-stat"><span className="status-icon amber" aria-hidden="true">◷</span><span><small>Procedure status</small><strong className="status-progress">In progress</strong></span></div>
+  </div>;
+}
+
+function interventionDetails(item: FindingDraft["intervention"]) {
+  if (!item.performed) return "No intervention recorded";
+  const details = [item.deviceType?.replaceAll("-", " ") ?? "Device"];
+  if (item.deviceDiameterMm && item.deviceLengthMm) details.push(`${item.deviceDiameterMm} × ${item.deviceLengthMm} mm`);
+  if (item.ivus) details.push("IVUS");
+  if (item.oct) details.push("OCT");
+  if (item.rotationalAtherectomy) details.push("Rotational atherectomy");
+  if (item.orbitalAtherectomy) details.push("Orbital atherectomy");
+  if (item.intravascularLithotripsy) details.push("Intravascular lithotripsy");
+  return details.join(", ");
+}
 
 export function App() {
   const [selection, setSelection] = useState<Selection | null>(null);
-  const [view, setView] = useState<View>("home");
+  const [view, setView] = useState<View>("workspace");
+  const [query, setQuery] = useState("");
+  const [artery, setArtery] = useState("all");
   const { findings, status, error, save, remove } = useFindings(repository);
   const selected = selection ? getSegment(selection.id) : undefined;
   const finding = findings.find((item) => item.segmentId === selection?.id);
   const marked = useMemo(() => new Set(findings.map((item) => item.segmentId)), [findings]);
+  const filteredFindings = findings.filter((item) => {
+    const segment = getSegment(item.segmentId);
+    return (artery === "all" || segment?.arteryGroup === artery) && (segment?.name.toLowerCase().includes(query.toLowerCase()) ?? false);
+  });
 
-  const select = (id: number, anchor: ScreenPoint) => {
-    setSelection((current) => current?.id === id ? null : { id, anchor });
-  };
+  const navigate = (next: View) => { setSelection(null); setView(next); };
+  const select = (id: number, anchor: ScreenPoint) => setSelection((current) => current?.id === id ? null : { id, anchor });
   const edit = (id: number) => {
-    setView("map");
+    setView("workspace");
     setSelection({ id, anchor: { x: window.innerWidth / 2, y: window.innerHeight / 2 }, fromSummary: true });
   };
 
   useLayoutEffect(() => {
-    if (view !== "map" || !selection?.fromSummary) return;
+    if (view !== "workspace" || !selection?.fromSummary) return;
     const bounds = document.querySelector<SVGSVGElement>(".coronary-map")?.getBoundingClientRect();
     const segment = getSegment(selection.id);
     if (!bounds || !segment) return;
-    setSelection({
-      id: selection.id,
-      anchor: {
-        x: bounds.left + (segment.marker[0] / 1280) * bounds.width,
-        y: bounds.top + (segment.marker[1] / 922) * bounds.height,
-      },
-    });
+    setSelection({ id: selection.id, anchor: {
+      x: bounds.left + (segment.marker[0] / 1280) * bounds.width,
+      y: bounds.top + (segment.marker[1] / 922) * bounds.height,
+    } });
   }, [view, selection]);
 
   useEffect(() => {
@@ -50,29 +77,48 @@ export function App() {
   }, []);
 
   return <div className="app-shell">
-    <header className="app-header"><div className="wordmark">PhilPCI<span>PCI Registry</span></div>{view === "home" ? <span className="header-context">Procedure registry</span> : <button className="header-home" onClick={() => { setSelection(null); setView("home"); }}>Home</button>}</header>
-    <main className={view === "home" ? "landing-workspace" : "workspace"}>
-      {view === "home" ? <LandingPage findingCount={findings.length} onOpenMap={() => setView("map")} onReview={() => setView("summary")} /> : <>
-        {view === "map" && <div className="page-title">
-          <div><h1>Coronary findings</h1><p>Select a vessel on the map to record a finding.</p></div>
-          <button className="summary-button" onClick={() => { setSelection(null); setView("summary"); }}>Findings <span className="summary-count">{findings.length}</span></button>
-        </div>}
+    <aside className="sidebar">
+      <div className="wordmark">PhilPCI <span>Registry</span></div>
+      <nav className="side-nav" aria-label="Main navigation">
+        {(["workspace", "findings", "summary"] as const).map((item) => <button key={item} className={view === item ? "active" : ""} aria-current={view === item ? "page" : undefined} onClick={() => navigate(item)}>
+          <SidebarIcon name={item}/><span>{item === "workspace" ? "Workspace" : item === "findings" ? "Findings" : "Procedure summary"}</span>
+        </button>)}
+      </nav>
+      <div className="sidebar-foot"><span className="local-indicator" aria-hidden="true"/><span><strong>Local workspace</strong><small>Data stored on this device</small></span></div>
+    </aside>
+    <div className="app-main">
+      <header className="app-header"><div className="breadcrumb">Workspace <span>/</span> <strong>{view === "workspace" ? "Coronary map" : view === "findings" ? "Findings" : "Procedure summary"}</strong></div><div className="workspace-pill"><span/> Local workspace</div></header>
+      <main className="workspace">
         {error && <div className="alert" role="alert">{error}</div>}
-        {view === "summary" ? <FindingsSummary findings={findings} onEdit={edit} onClose={() => setView("map")} /> :
-          <section className="map-panel">
-            <CoronaryMap selectedId={selection?.id ?? null} findingSegmentIds={marked} onSelect={select} />
-            {selected && selection && <FindingPopover
-              key={selected.id}
-              segment={selected}
-              anchor={selection.anchor}
-              finding={finding}
-              saving={status === "saving"}
-              onClose={() => setSelection(null)}
-              onSave={(draft: FindingDraft) => save(draft, finding)}
-              onDelete={finding ? () => remove(finding.id) : undefined}
-            />}
-          </section>}
-      </>}
-    </main>
+        {view === "workspace" && <>
+          <div className="page-title"><h1>Coronary map</h1><p>Select a vessel segment to record or edit a finding.</p></div>
+          <div className="workspace-grid">
+            <section className="map-panel" aria-label="Coronary anatomy">
+              <CoronaryMap selectedId={selection?.id ?? null} findingSegmentIds={marked} onSelect={select}/>
+              {selected && selection && <FindingPopover key={selected.id} segment={selected} anchor={selection.anchor} finding={finding} saving={status === "saving"} onClose={() => setSelection(null)} onSave={(draft: FindingDraft) => save(draft, finding)} onDelete={finding ? () => remove(finding.id) : undefined}/>}
+            </section>
+            <aside className="context-panel"><h2>Current procedure</h2><ProcedureStatus count={findings.length}/><div className="recent-findings"><h3>Recent findings</h3>
+              {findings.length === 0 ? <p className="empty-recent">No findings recorded yet. Select a vessel on the map to begin.</p> : findings.slice(-3).reverse().map((item) => <button key={item.id} onClick={() => edit(item.segmentId)}><span className="recent-dot"/><span><strong>{getSegment(item.segmentId)?.name}</strong><small>Type {item.lesionType} · {item.stenosisPercent}%</small></span><span className="recent-arrow" aria-hidden="true">›</span></button>)}
+              <button className="review-link" onClick={() => navigate("findings")}>Review findings <span aria-hidden="true">→</span></button>
+            </div></aside>
+          </div>
+        </>}
+        {view === "findings" && <>
+          <div className="page-title"><h1>Findings</h1><p>Review documented coronary segments for the current procedure.</p></div>
+          <div className="page-status"><ProcedureStatus count={findings.length}/></div>
+          <section className="content-card"><div className="card-heading"><h2>Recorded findings <span>({findings.length})</span></h2><div className="table-filters"><input aria-label="Search segment" placeholder="Search segment" value={query} onChange={(event) => setQuery(event.target.value)}/><select aria-label="Filter artery" value={artery} onChange={(event) => setArtery(event.target.value)}><option value="all">All arteries</option><option value="LM">Left main</option><option value="LAD">LAD</option><option value="LCX">LCX</option><option value="RCA">RCA</option></select></div></div>
+            <FindingsSummary findings={filteredFindings} onEdit={edit}/>
+          </section><button className="back-button" onClick={() => navigate("workspace")}>← <span>Back to coronary map</span></button>
+        </>}
+        {view === "summary" && <>
+          <div className="page-title"><h1>Procedure summary</h1><p>Review the findings recorded for this local procedure.</p></div>
+          <div className="page-status"><ProcedureStatus count={findings.length}/></div>
+          <div className="summary-grid"><section className="content-card summary-card"><h2>Coronary findings</h2>
+            {findings.length === 0 ? <div className="empty-state"><h3>No findings recorded</h3><p>Select a coronary segment on the map to begin.</p></div> : findings.map((item) => <article className="summary-finding" key={item.id}><h3>{getSegment(item.segmentId)?.name}</h3><div className="summary-facts"><div><small>Lesion type</small><strong>Type {item.lesionType}</strong></div><div><small>Lesion length</small><strong>{item.lesionLengthMm} mm</strong></div><div><small>Stenosis</small><strong>{item.stenosisPercent}%</strong></div><div><small>Calcification</small><strong className="capitalize">{item.calcification}</strong></div></div><div className="intervention-summary"><small>Intervention performed</small><span>{interventionDetails(item.intervention)}</span></div>{item.notes && <div className="finding-notes"><small>Notes</small><span>{item.notes}</span></div>}</article>)}
+          </section><aside className="content-card overview-card"><h2>Documentation overview</h2><div className="overview-row"><span>Segments with findings</span><strong>{findings.length}</strong></div><div className="overview-row"><span>Interventions recorded</span><strong>{findings.filter((item) => item.intervention.performed).length}</strong></div><div className="overview-row"><span>Segments without findings</span><strong>{coronarySegments.length - findings.length}</strong></div><p>This summary reflects entries saved in the local workspace.</p></aside></div>
+          <button className="back-button" onClick={() => navigate("workspace")}>← <span>Return to coronary map</span></button>
+        </>}
+      </main>
+    </div>
   </div>;
 }
