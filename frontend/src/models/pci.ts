@@ -9,6 +9,7 @@ export interface Patient {
   patient_code: string;
   age: number | null;
   sex: "M" | "F" | "";
+  weightKg?: number | null;
 }
 
 export interface Intervention {

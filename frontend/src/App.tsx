@@ -2,20 +2,26 @@ import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { CoronaryMap } from "./components/coronary/CoronaryMap";
 import type { ScreenPoint } from "./components/coronary/CoronarySegment";
 import { FindingPopover } from "./components/forms/FindingPopover";
+import { LandingPage } from "./components/home/LandingPage";
+import { HomePage } from "./components/home/HomePage";
 import { FindingsSummary } from "./components/summary/FindingsSummary";
 import { coronarySegments, getSegment } from "./config/coronarySegments";
 import { useFindings } from "./hooks/useFindings";
 import type { FindingDraft } from "./models/finding";
+import type { NewPatient, Patient } from "./models/pci";
 import { ElectronFindingRepository } from "./repositories/ElectronFindingRepository";
 import { LocalFindingRepository } from "./repositories/LocalFindingRepository";
+import { patientRepository } from "./repositories/patientRepository";
 
 const repository = window.philPCI ? new ElectronFindingRepository() : new LocalFindingRepository();
 interface Selection { id: number; anchor: ScreenPoint; fromSummary?: boolean }
-type View = "workspace" | "findings" | "summary";
+type View = "home" | "intake" | "workspace" | "records" | "findings" | "summary";
 
 function SidebarIcon({ name }: { name: View }) {
+  if (name === "home") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 9-8 9 8M5 10v11h14V10M9 21v-7h6v7"/></svg>;
   if (name === "workspace") return <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>;
   if (name === "findings") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H5V3z"/><path d="M15 3v5h4M8 12h8M8 16h8"/></svg>;
+  if (name === "records") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v15H4zM8 5V3h8v2M8 10h8M8 14h5"/></svg>;
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5H5v16h14V5h-3M9 3h6l1 4H8zM8 12h8M8 16h6"/></svg>;
 }
 
@@ -40,10 +46,15 @@ function interventionDetails(item: FindingDraft["intervention"]) {
 
 export function App() {
   const [selection, setSelection] = useState<Selection | null>(null);
-  const [view, setView] = useState<View>("workspace");
+  const [view, setView] = useState<View>("home");
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const [activePatient, setActivePatient] = useState<Patient | null>(null);
+  const [recordPatient, setRecordPatient] = useState<Patient | null>(null);
+  const [patientError, setPatientError] = useState<string | null>(null);
+  const [patientSaving, setPatientSaving] = useState(false);
   const [query, setQuery] = useState("");
   const [artery, setArtery] = useState("all");
-  const { findings, status, error, save, remove } = useFindings(repository);
+  const { findings, status, error, save, remove } = useFindings(repository, activePatient?.id);
   const selected = selection ? getSegment(selection.id) : undefined;
   const finding = findings.find((item) => item.segmentId === selection?.id);
   const marked = useMemo(() => new Set(findings.map((item) => item.segmentId)), [findings]);
@@ -52,7 +63,18 @@ export function App() {
     return (artery === "all" || segment?.arteryGroup === artery) && (segment?.name.toLowerCase().includes(query.toLowerCase()) ?? false);
   });
 
-  const navigate = (next: View) => { setSelection(null); setView(next); };
+  const navigate = (next: View) => { setSelection(null); setView(next !== "intake" && next !== "home" && next !== "records" && !activePatient ? "home" : next); };
+  const openPatient = (patient: Patient) => { setActivePatient(patient); setRecordPatient(patient); setSelection(null); setView("records"); };
+  const createPatient = async (data: NewPatient) => {
+    setPatientSaving(true); setPatientError(null);
+    try {
+      const patient = await patientRepository.create(data);
+      setPatients((current) => [...current, patient]);
+      setActivePatient(patient); setRecordPatient(patient); setView("workspace");
+    } catch (cause) {
+      setPatientError(cause instanceof Error ? cause.message : "Unable to save patient. Please try again.");
+    } finally { setPatientSaving(false); }
+  };
   const select = (id: number, anchor: ScreenPoint) => setSelection((current) => current?.id === id ? null : { id, anchor });
   const edit = (id: number) => {
     setView("workspace");
@@ -76,31 +98,54 @@ export function App() {
     return () => document.removeEventListener("keydown", closeOnEscape);
   }, []);
 
+  useEffect(() => {
+    void patientRepository.list().then(setPatients).catch(() => setPatientError("Unable to load patient records."));
+  }, []);
+
+  if (view === "intake") return <LandingPage
+    patients={patients}
+    saving={patientSaving}
+    error={patientError}
+    onCreate={createPatient}
+    onOpenPatient={openPatient}
+    onHome={() => navigate("home")}
+  />;
+
   return <div className="app-shell">
     <aside className="sidebar">
-      <div className="wordmark">PhilPCI <span>Registry</span></div>
+      <div className="wordmark">PhilPCI-Registry</div>
       <nav className="side-nav" aria-label="Main navigation">
-        {(["workspace", "findings", "summary"] as const).map((item) => <button key={item} className={view === item ? "active" : ""} aria-current={view === item ? "page" : undefined} onClick={() => navigate(item)}>
-          <SidebarIcon name={item}/><span>{item === "workspace" ? "Workspace" : item === "findings" ? "Findings" : "Procedure summary"}</span>
+        {(["home", "workspace", "records", "findings", "summary"] as const).map((item) => <button key={item} className={view === item ? "active" : ""} aria-current={view === item ? "page" : undefined} onClick={() => navigate(item)}>
+          <SidebarIcon name={item}/><span>{item === "home" ? "Home" : item === "workspace" ? "Workspace" : item === "records" ? "Patient records" : item === "findings" ? "Findings" : "Procedure summary"}</span>
         </button>)}
       </nav>
       <div className="sidebar-foot"><span className="local-indicator" aria-hidden="true"/><span><strong>Local workspace</strong><small>Data stored on this device</small></span></div>
     </aside>
     <div className="app-main">
-      <header className="app-header"><div className="breadcrumb">Workspace <span>/</span> <strong>{view === "workspace" ? "Coronary map" : view === "findings" ? "Findings" : "Procedure summary"}</strong></div><div className="workspace-pill"><span/> Local workspace</div></header>
+      <header className="app-header"><div className="breadcrumb">PhilPCI-Registry <span>/</span> <strong>{view === "home" ? "Home" : view === "workspace" ? "Coronary map" : view === "records" ? "Patient records" : view === "findings" ? "Findings" : "Procedure summary"}</strong></div><div className="header-actions"><div className="workspace-pill"><span/> Local workspace</div><button className="header-home" onClick={() => navigate("intake")}>Add patient</button></div></header>
       <main className="workspace">
         {error && <div className="alert" role="alert">{error}</div>}
+        {view === "home" && <HomePage patients={patients} activePatient={activePatient} error={patientError} onAddPatient={() => navigate("intake")} onPatientRecords={() => navigate("records")} onOpenPatient={openPatient} onContinue={() => navigate("workspace")}/>}
         {view === "workspace" && <>
           <div className="page-title"><h1>Coronary map</h1><p>Select a vessel segment to record or edit a finding.</p></div>
           <div className="workspace-grid">
             <section className="map-panel" aria-label="Coronary anatomy">
               <CoronaryMap selectedId={selection?.id ?? null} findingSegmentIds={marked} onSelect={select}/>
-              {selected && selection && <FindingPopover key={selected.id} segment={selected} anchor={selection.anchor} finding={finding} saving={status === "saving"} onClose={() => setSelection(null)} onSave={(draft: FindingDraft) => save(draft, finding)} onDelete={finding ? () => remove(finding.id) : undefined}/>}
+              {selected && selection && <FindingPopover key={selected.id} segment={selected} anchor={selection.anchor} finding={finding} saving={status === "saving"} onClose={() => setSelection(null)} onSave={(draft: FindingDraft) => save({ ...draft, patientId: activePatient?.id }, finding)} onDelete={finding ? () => remove(finding.id) : undefined}/>}
             </section>
-            <aside className="context-panel"><h2>Current procedure</h2><ProcedureStatus count={findings.length}/><div className="recent-findings"><h3>Recent findings</h3>
+            <aside className="context-panel"><div className="active-patient-card"><span>Active patient</span><h2>{activePatient?.patient_code}</h2><dl><div><dt>Initials</dt><dd>{activePatient?.initials}</dd></div><div><dt>Age</dt><dd>{activePatient?.age ?? "Not specified"}</dd></div><div><dt>Weight</dt><dd>{activePatient?.weightKg ? `${activePatient.weightKg} kg` : "Not specified"}</dd></div><div><dt>Sex</dt><dd>{activePatient?.sex === "M" ? "Male" : activePatient?.sex === "F" ? "Female" : "Not specified"}</dd></div></dl><button onClick={() => { if (activePatient) openPatient(activePatient); }}>View patient record</button></div><h2>Current procedure</h2><ProcedureStatus count={findings.length}/><div className="recent-findings"><h3>Recent findings</h3>
               {findings.length === 0 ? <p className="empty-recent">No findings recorded yet. Select a vessel on the map to begin.</p> : findings.slice(-3).reverse().map((item) => <button key={item.id} onClick={() => edit(item.segmentId)}><span className="recent-dot"/><span><strong>{getSegment(item.segmentId)?.name}</strong><small>Type {item.lesionType} · {item.stenosisPercent}%</small></span><span className="recent-arrow" aria-hidden="true">›</span></button>)}
               <button className="review-link" onClick={() => navigate("findings")}>Review findings <span aria-hidden="true">→</span></button>
             </div></aside>
+          </div>
+        </>}
+        {view === "records" && <>
+          <div className="page-title"><h1>Patient records</h1><p>Select a patient to review details or continue coronary documentation.</p></div>
+          <div className="records-grid">
+            <section className="content-card records-list"><div className="card-heading"><h2>Patients <span>({patients.length})</span></h2><button className="table-action" onClick={() => navigate("intake")}>Add patient</button></div>
+              {patients.length === 0 ? <div className="empty-state"><h3>No patient records</h3><p>Add a patient to begin.</p></div> : <div className="record-buttons">{patients.map((patient) => <button key={patient.id} className={recordPatient?.id === patient.id ? "selected" : ""} onClick={() => { setRecordPatient(patient); setActivePatient(patient); }}><span><strong>{patient.patient_code}</strong><small>{patient.initials}</small></span><span aria-hidden="true">›</span></button>)}</div>}
+            </section>
+            <section className="content-card record-detail"><h2>Patient details</h2>{recordPatient ? <><div className="record-identity"><span>Patient code</span><strong>{recordPatient.patient_code}</strong></div><dl><div><dt>Initials</dt><dd>{recordPatient.initials}</dd></div><div><dt>Age</dt><dd>{recordPatient.age ?? "Not specified"}</dd></div><div><dt>Weight</dt><dd>{recordPatient.weightKg ? `${recordPatient.weightKg} kg` : "Not specified"}</dd></div><div><dt>Sex</dt><dd>{recordPatient.sex === "M" ? "Male" : recordPatient.sex === "F" ? "Female" : "Not specified"}</dd></div></dl><button className="back-button" onClick={() => navigate("workspace")}>Open coronary map →</button></> : <p className="empty-recent">Select a patient record to see details.</p>}</section>
           </div>
         </>}
         {view === "findings" && <>
