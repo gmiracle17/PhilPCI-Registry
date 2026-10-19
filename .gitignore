@@ -1,2 +1,8 @@
-   __pycache__/
-   *.pyc
+# Python (backend)
+__pycache__/
+*.pyc
+
+# Node (frontend)
+node_modules/
+dist/
+.env
