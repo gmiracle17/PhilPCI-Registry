@@ -1,5 +1,6 @@
 import type { CoronaryFinding } from "../models/finding";
 import type { FindingRepository } from "./FindingRepository";
+import { associateFinding, patientForFinding, removeAssociation } from "./findingPatientScope";
 
 const clean = (finding: CoronaryFinding): CoronaryFinding => ({
   ...finding,
@@ -12,8 +13,14 @@ const clean = (finding: CoronaryFinding): CoronaryFinding => ({
 });
 
 export class ElectronFindingRepository implements FindingRepository {
-  getAll() { return window.philPCI.listFindings().then((list) => list.map(clean)); }
+  getAll(patientId?: number) { return window.philPCI.listFindings().then((list) => list.map(clean).filter((item) => patientId === undefined || patientForFinding(item.id) === patientId)); }
   getById(id: string) { return window.philPCI.getFinding(id).then(clean).catch(() => null); }
-  save(finding: CoronaryFinding) { return window.philPCI.saveFinding(finding).then(clean); }
-  delete(id: string) { return window.philPCI.deleteFinding(id).then(() => undefined); }
+  save(finding: CoronaryFinding) {
+    const { patientId, ...backendFinding } = finding;
+    return window.philPCI.saveFinding(backendFinding).then((saved) => {
+      if (patientId !== undefined) associateFinding(saved.id, patientId);
+      return clean({ ...saved, patientId });
+    });
+  }
+  delete(id: string) { return window.philPCI.deleteFinding(id).then(() => { removeAssociation(id); }); }
 }

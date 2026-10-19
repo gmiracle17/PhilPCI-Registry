@@ -16,6 +16,7 @@ export interface Intervention {
 
 export interface CoronaryFinding {
   id: string;
+  patientId?: number;
   segmentId: number;
   lesionType: LesionType;
   lesionLengthMm: number;

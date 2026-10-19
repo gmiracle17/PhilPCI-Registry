@@ -6,7 +6,7 @@ PhilPCI is a Windows desktop healthcare data-entry client for the Philippine PCI
 
 ## Current Phase
 
-Phase 1 — Interactive Coronary Artery Map. The app opens on a local access screen, then physicians can select any of 11 configured coronary segments, open a contextual finding editor, record lesion and intervention details, save/edit/delete local findings, and review a procedure summary. The access screen is not a sign-in: no identity is verified until the backend authentication service is integrated.
+Phase 1 — Patient intake and interactive coronary map. The app opens on Home, with an Add new patient button that opens the intake form. The form's Home button returns to Home without submitting. After saving or selecting an existing patient, physicians can view patient details, including weight, beside the coronary map, select any of 11 configured segments, and record lesion and intervention findings. Home, Patient records, Findings, and Procedure summary are available from the sidebar. The intake page is not a sign-in: no clinician identity is verified until backend authentication is integrated.
 
 ## Tech Stack
 
@@ -47,7 +47,7 @@ npm run dist
 
 - `electron/` — secure main process and minimal preload bridge
 - `src/components/coronary/` — SVG map and accessible segments
-- `src/components/home/` — local access screen
+- `src/components/home/` — Home and patient intake pages
 - `src/components/forms/` — finding entry workflow
 - `src/config/` — centralized 11-segment model and SVG geometry
 - `src/models/` — clinical data-entry types
@@ -61,6 +61,6 @@ The actual client-supplied `coronary-map.jpg` is shown in the application and bu
 
 ## Persistence and API Integration
 
-Production startup contains no fake clinical data. Phase 1 uses `LocalFindingRepository` and browser local storage. Components depend on the `FindingRepository` interface, so the Django team can enable `ApiFindingRepository` once endpoints and DTOs are agreed. Set a non-secret development URL in `.env` using `.env.example`; frontend environment values are public configuration.
+Production startup contains no fake clinical data. In Electron, patient records and findings use the existing Django API through the preload bridge; in a browser preview they use local storage. The backend patient model does not yet include weight, so weight is stored on this device by patient ID. The backend also has no patient-to-finding relationship; the frontend stores that association locally and shows findings only for the selected patient on that device. These fields must be moved to the backend before multi-device or production clinical use. Set a non-secret development URL in `.env` using `.env.example`; frontend environment values are public configuration.
 
 The expected API must provide authenticated CRUD endpoints for findings, define validation/error formats, supply stable IDs and timestamps, and document DTO casing and versioning. Authentication, CSRF/session policy, and offline/conflict behavior must be agreed before enabling remote storage.

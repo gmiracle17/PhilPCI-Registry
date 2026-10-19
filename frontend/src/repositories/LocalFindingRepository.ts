@@ -3,8 +3,11 @@ import type { FindingRepository } from "./FindingRepository";
 
 const KEY = "philpci.findings.v1";
 export class LocalFindingRepository implements FindingRepository {
-  async getAll(): Promise<CoronaryFinding[]> {
-    try { return JSON.parse(localStorage.getItem(KEY) ?? "[]") as CoronaryFinding[]; } catch { return []; }
+  async getAll(patientId?: number): Promise<CoronaryFinding[]> {
+    try {
+      const findings = JSON.parse(localStorage.getItem(KEY) ?? "[]") as CoronaryFinding[];
+      return patientId === undefined ? findings : findings.filter((item) => item.patientId === patientId);
+    } catch { return []; }
   }
   async getById(id: string): Promise<CoronaryFinding | null> { return (await this.getAll()).find((item) => item.id === id) ?? null; }
   async save(finding: CoronaryFinding): Promise<CoronaryFinding> {
