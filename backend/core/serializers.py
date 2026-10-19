@@ -1,5 +1,80 @@
 from rest_framework import serializers
-from .models import Finding, Patient, PciProcedure, Lesion, Intervention
+from .models import (
+    Patient, Cardiologist, StemiEpisode, PriorMacce,
+    PciProcedure, Lesion, Intervention, Finding,
+    ComorbidityType, PatientComorbidity, SmokingHistory, AlcoholHistory,
+    EcgResult, LabResult, TroponinSerial, Echocardiogram,
+    PciComplication, PatientOutcome
+)
+
+class CardiologistSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Cardiologist
+        fields = '__all__'
+
+
+class PatientComorbiditySerializer(serializers.ModelSerializer):
+    comorbidity_name = serializers.ReadOnlyField(source='comorbidity.name')
+
+    class Meta:
+        model = PatientComorbidity
+        fields = ['id', 'patient', 'comorbidity', 'comorbidity_name', 'details']
+
+
+class ComorbidityTypeSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ComorbidityType
+        fields = '__all__'
+
+
+class SmokingHistorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SmokingHistory
+        fields = '__all__'
+
+
+class AlcoholHistorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AlcoholHistory
+        fields = '__all__'
+
+class PriorMacceSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PriorMacce
+        fields = '__all__'
+
+
+class EcgResultSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = EcgResult
+        fields = '__all__'
+
+
+class TroponinSerialSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = TroponinSerial
+        fields = ['id', 'lab_result', 'timestamp', 'absolute_value', 'elevation_above_cutoff_fold']
+
+
+class LabResultSerializer(serializers.ModelSerializer):
+    troponins = TroponinSerialSerializer(many=True, required=False)
+
+    class Meta:
+        model = LabResult
+        fields = '__all__'
+
+    def create(self, validated_data):
+        troponins_data = validated_data.pop('troponins', [])
+        lab_result = LabResult.objects.create(**validated_data)
+        for troponin_data in troponins_data:
+            TroponinSerial.objects.create(lab_result=lab_result, **troponin_data)
+        return lab_result
+
+
+class EchocardiogramSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Echocardiogram
+        fields = '__all__'
 
 
 class InterventionSerializer(serializers.ModelSerializer):
@@ -16,8 +91,15 @@ class LesionSerializer(serializers.ModelSerializer):
         exclude = ["procedure"]
 
 
+class PciComplicationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PciComplication
+        fields = '__all__'
+
+
 class PciProcedureSerializer(serializers.ModelSerializer):
     lesions = LesionSerializer(many=True, required=False)
+    complication = PciComplicationSerializer(read_only=True)
 
     class Meta:
         model = PciProcedure
@@ -34,14 +116,38 @@ class PciProcedureSerializer(serializers.ModelSerializer):
         return procedure
 
 
+class StemiEpisodeSerializer(serializers.ModelSerializer):
+    time_between_indexchestpain_erconsult = serializers.ReadOnlyField()
+    time_between_indexchestpain_pci = serializers.ReadOnlyField()
+
+    class Meta:
+        model = StemiEpisode
+        fields = '__all__'
+
+
+class PatientOutcomeSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PatientOutcome
+        fields = '__all__'
+
 class PatientSerializer(serializers.ModelSerializer):
+    bmi = serializers.ReadOnlyField()
+    episodes = StemiEpisodeSerializer(many=True, read_only=True)
+    procedures = PciProcedureSerializer(many=True, read_only=True)
+    comorbidities = PatientComorbiditySerializer(many=True, read_only=True)
+    smoking_history = SmokingHistorySerializer(read_only=True)
+    alcohol_history = AlcoholHistorySerializer(read_only=True)
+    prior_macce_records = PriorMacceSerializer(many=True, read_only=True)
+    ecg_results = EcgResultSerializer(many=True, read_only=True)
+    lab_results = LabResultSerializer(many=True, read_only=True)
+    echocardiograms = EchocardiogramSerializer(many=True, read_only=True)
+    outcomes = PatientOutcomeSerializer(many=True, read_only=True)
+
     class Meta:
         model = Patient
         fields = "__all__"
 
-
 class FindingInterventionSerializer(serializers.Serializer):
-    # defaults make an omitted field reset to empty when a finding is edited
     performed = serializers.BooleanField(source="intervention_performed")
     deviceType = serializers.ChoiceField(
         choices=Finding.DeviceType.choices, source="device_type", allow_blank=True, default=""
