@@ -1,0 +1,33 @@
+.data-form { display: grid; gap: 16px; }
+.data-form .df-card { padding: 20px 24px; }
+.data-form .df-card h2 { margin: 0 0 4px; font-size: 18px; }
+.data-form .df-card h3 { margin: 18px 0 8px; font-size: 14px; }
+.df-hint { margin: 0 0 4px; color: #5b6778; font-size: 13px; }
+.df-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px 16px; margin-top: 12px; }
+.data-form label { display: grid; gap: 4px; font-size: 13px; color: #3d4a5c; }
+.data-form input:not([type="checkbox"]),
+.data-form select,
+.data-form textarea {
+  width: 100%; box-sizing: border-box; padding: 8px 10px; font: inherit; color: #14213d;
+  background: #fff; border: 1px solid #cfd6e0; border-radius: 6px;
+}
+.data-form textarea { resize: vertical; }
+.data-form input:focus-visible, .data-form select:focus-visible, .data-form textarea:focus-visible { outline: 2px solid #3b6ea5; outline-offset: 1px; }
+.data-form label.df-check { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.data-form .df-wide { grid-column: 1 / -1; }
+.df-comorbidity { display: grid; gap: 6px; align-content: start; }
+.df-derived { margin: 14px 0 0; padding: 10px 12px; font-size: 13px; color: #3d4a5c; background: #f1f4f8; border-radius: 6px; }
+.df-troponin-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 12px; align-items: end; margin-bottom: 10px; }
+.df-link { padding: 6px 4px; font: inherit; font-size: 13px; color: #1f4a6e; background: none; border: 0; cursor: pointer; text-align: left; }
+.df-link:hover { text-decoration: underline; }
+.df-actions {
+  position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 0; background: rgba(247, 248, 250, 0.96); border-top: 1px solid #e3e7ee;
+}
+.df-message { flex: 1; text-align: right; font-size: 14px; }
+.df-message.error { color: #b42318; }
+.df-message.ok { color: #067647; }
+.export-note { margin: 0 0 12px; font-size: 14px; color: #067647; word-break: break-all; }
+.export-note.error { color: #b42318; word-break: normal; }
+.record-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+@media (max-width: 720px) { .df-troponin-row { grid-template-columns: 1fr; } }

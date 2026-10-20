@@ -2,8 +2,11 @@ import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { CoronaryMap } from "./components/coronary/CoronaryMap";
 import type { ScreenPoint } from "./components/coronary/CoronarySegment";
 import { FindingPopover } from "./components/forms/FindingPopover";
+import { PatientDataForm } from "./components/forms/PatientDataForm";
+import { describeError } from "./components/forms/patientDataSchema";
 import { LandingPage } from "./components/home/LandingPage";
 import { HomePage } from "./components/home/HomePage";
+import { FindingCharts } from "./components/summary/FindingCharts";
 import { FindingsSummary } from "./components/summary/FindingsSummary";
 import { coronarySegments, getSegment } from "./config/coronarySegments";
 import { useFindings } from "./hooks/useFindings";
@@ -15,7 +18,7 @@ import { patientRepository } from "./repositories/patientRepository";
 
 const repository = window.philPCI ? new ElectronFindingRepository() : new LocalFindingRepository();
 interface Selection { id: number; anchor: ScreenPoint; fromSummary?: boolean }
-type View = "home" | "intake" | "workspace" | "records" | "findings" | "summary";
+type View = "home" | "intake" | "workspace" | "records" | "findings" | "summary" | "dataform";
 
 function SidebarIcon({ name }: { name: View }) {
   if (name === "home") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 9-8 9 8M5 10v11h14V10M9 21v-7h6v7"/></svg>;
@@ -54,6 +57,8 @@ export function App() {
   const [patientSaving, setPatientSaving] = useState(false);
   const [query, setQuery] = useState("");
   const [artery, setArtery] = useState("all");
+  const [exporting, setExporting] = useState(false);
+  const [exportNote, setExportNote] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const { findings, status, error, save, remove } = useFindings(repository, activePatient?.id);
   const selected = selection ? getSegment(selection.id) : undefined;
   const finding = findings.find((item) => item.segmentId === selection?.id);
@@ -65,6 +70,19 @@ export function App() {
 
   const navigate = (next: View) => { setSelection(null); setView(next !== "intake" && next !== "home" && next !== "records" && !activePatient ? "home" : next); };
   const openPatient = (patient: Patient) => { setActivePatient(patient); setRecordPatient(patient); setSelection(null); setView("records"); };
+  const exportExcel = async (patient?: Patient) => {
+    setExporting(true);
+    setExportNote(null);
+    try {
+      const path = await patientRepository.exportExcel(patient ? { patientId: patient.id, label: patient.patient_code } : undefined);
+      if (path) setExportNote({ kind: "ok", text: `Saved to ${path}` });
+    } catch (cause) {
+      setExportNote({ kind: "error", text: describeError(cause) });
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const createPatient = async (data: NewPatient) => {
     setPatientSaving(true); setPatientError(null);
     try {
@@ -115,14 +133,14 @@ export function App() {
     <aside className="sidebar">
       <div className="wordmark">PhilPCI-Registry</div>
       <nav className="side-nav" aria-label="Main navigation">
-        {(["home", "workspace", "records", "findings", "summary"] as const).map((item) => <button key={item} className={view === item ? "active" : ""} aria-current={view === item ? "page" : undefined} onClick={() => navigate(item)}>
+        {(["home", "workspace", "records", "findings", "summary"] as const).map((item) => <button key={item} className={view === item || (item === "records" && view === "dataform") ? "active" : ""} aria-current={view === item || (item === "records" && view === "dataform") ? "page" : undefined} onClick={() => navigate(item)}>
           <SidebarIcon name={item}/><span>{item === "home" ? "Home" : item === "workspace" ? "Workspace" : item === "records" ? "Patient records" : item === "findings" ? "Findings" : "Procedure summary"}</span>
         </button>)}
       </nav>
       <div className="sidebar-foot"><span className="local-indicator" aria-hidden="true"/><span><strong>Local workspace</strong><small>Data stored on this device</small></span></div>
     </aside>
     <div className="app-main">
-      <header className="app-header"><div className="breadcrumb">PhilPCI-Registry <span>/</span> <strong>{view === "home" ? "Home" : view === "workspace" ? "Coronary map" : view === "records" ? "Patient records" : view === "findings" ? "Findings" : "Procedure summary"}</strong></div><div className="header-actions"><div className="workspace-pill"><span/> Local workspace</div><button className="header-home" onClick={() => navigate("intake")}>Add patient</button></div></header>
+      <header className="app-header"><div className="breadcrumb">PhilPCI-Registry <span>/</span> <strong>{view === "home" ? "Home" : view === "workspace" ? "Coronary map" : view === "records" ? "Patient records" : view === "findings" ? "Findings" : view === "dataform" ? "Data collection form" : "Procedure summary"}</strong></div><div className="header-actions"><div className="workspace-pill"><span/> Local workspace</div><button className="header-home" onClick={() => navigate("intake")}>Add patient</button></div></header>
       <main className="workspace">
         {error && <div className="alert" role="alert">{error}</div>}
         {view === "home" && <HomePage patients={patients} activePatient={activePatient} error={patientError} onAddPatient={() => navigate("intake")} onPatientRecords={() => navigate("records")} onOpenPatient={openPatient} onContinue={() => navigate("workspace")}/>}
@@ -141,13 +159,23 @@ export function App() {
         </>}
         {view === "records" && <>
           <div className="page-title"><h1>Patient records</h1><p>Select a patient to review details or continue coronary documentation.</p></div>
+          {exportNote && <p className={`export-note ${exportNote.kind}`} role={exportNote.kind === "error" ? "alert" : "status"}>{exportNote.text}</p>}
           <div className="records-grid">
-            <section className="content-card records-list"><div className="card-heading"><h2>Patients <span>({patients.length})</span></h2><button className="table-action" onClick={() => navigate("intake")}>Add patient</button></div>
+            <section className="content-card records-list"><div className="card-heading"><h2>Patients <span>({patients.length})</span></h2><div className="record-actions">{window.philPCI && <button className="table-action" disabled={exporting} onClick={() => void exportExcel()}>{exporting ? "Exporting…" : "Export all to Excel"}</button>}<button className="table-action" onClick={() => navigate("intake")}>Add patient</button></div></div>
               {patients.length === 0 ? <div className="empty-state"><h3>No patient records</h3><p>Add a patient to begin.</p></div> : <div className="record-buttons">{patients.map((patient) => <button key={patient.id} className={recordPatient?.id === patient.id ? "selected" : ""} onClick={() => { setRecordPatient(patient); setActivePatient(patient); }}><span><strong>{patient.patient_code}</strong><small>{patient.initials}</small></span><span aria-hidden="true">›</span></button>)}</div>}
             </section>
-            <section className="content-card record-detail"><h2>Patient details</h2>{recordPatient ? <><div className="record-identity"><span>Patient code</span><strong>{recordPatient.patient_code}</strong></div><dl><div><dt>Initials</dt><dd>{recordPatient.initials}</dd></div><div><dt>Age</dt><dd>{recordPatient.age ?? "Not specified"}</dd></div><div><dt>Weight</dt><dd>{recordPatient.weightKg ? `${recordPatient.weightKg} kg` : "Not specified"}</dd></div><div><dt>Sex</dt><dd>{recordPatient.sex === "M" ? "Male" : recordPatient.sex === "F" ? "Female" : "Not specified"}</dd></div></dl><button className="back-button" onClick={() => navigate("workspace")}>Open coronary map →</button></> : <p className="empty-recent">Select a patient record to see details.</p>}</section>
+            <section className="content-card record-detail"><h2>Patient details</h2>{recordPatient ? <><div className="record-identity"><span>Patient code</span><strong>{recordPatient.patient_code}</strong></div><dl><div><dt>Initials</dt><dd>{recordPatient.initials}</dd></div><div><dt>Age</dt><dd>{recordPatient.age ?? "Not specified"}</dd></div><div><dt>Weight</dt><dd>{recordPatient.weightKg ? `${recordPatient.weightKg} kg` : "Not specified"}</dd></div><div><dt>Sex</dt><dd>{recordPatient.sex === "M" ? "Male" : recordPatient.sex === "F" ? "Female" : "Not specified"}</dd></div></dl><div className="record-actions"><button className="back-button" onClick={() => navigate("workspace")}>Open coronary map →</button><button className="table-action" onClick={() => navigate("dataform")}>Data collection form</button>{window.philPCI && <button className="table-action" disabled={exporting} onClick={() => void exportExcel(recordPatient)}>{exporting ? "Exporting…" : "Export patient to Excel"}</button>}</div></> : <p className="empty-recent">Select a patient record to see details.</p>}</section>
           </div>
         </>}
+        {view === "dataform" && activePatient && <PatientDataForm
+          patient={activePatient}
+          onBack={() => navigate("records")}
+          onSaved={(updated) => {
+            setPatients((current) => current.map((item) => item.id === updated.id ? updated : item));
+            setActivePatient(updated);
+            setRecordPatient(updated);
+          }}
+        />}
         {view === "findings" && <>
           <div className="page-title"><h1>Findings</h1><p>Review documented coronary segments for the current procedure.</p></div>
           <div className="page-status"><ProcedureStatus count={findings.length}/></div>
@@ -161,6 +189,7 @@ export function App() {
           <div className="summary-grid"><section className="content-card summary-card"><h2>Coronary findings</h2>
             {findings.length === 0 ? <div className="empty-state"><h3>No findings recorded</h3><p>Select a coronary segment on the map to begin.</p></div> : findings.map((item) => <article className="summary-finding" key={item.id}><h3>{getSegment(item.segmentId)?.name}</h3><div className="summary-facts"><div><small>Lesion type</small><strong>Type {item.lesionType}</strong></div><div><small>Lesion length</small><strong>{item.lesionLengthMm} mm</strong></div><div><small>Stenosis</small><strong>{item.stenosisPercent}%</strong></div><div><small>Calcification</small><strong className="capitalize">{item.calcification}</strong></div></div><div className="intervention-summary"><small>Intervention performed</small><span>{interventionDetails(item.intervention)}</span></div>{item.notes && <div className="finding-notes"><small>Notes</small><span>{item.notes}</span></div>}</article>)}
           </section><aside className="content-card overview-card"><h2>Documentation overview</h2><div className="overview-row"><span>Segments with findings</span><strong>{findings.length}</strong></div><div className="overview-row"><span>Interventions recorded</span><strong>{findings.filter((item) => item.intervention.performed).length}</strong></div><div className="overview-row"><span>Segments without findings</span><strong>{coronarySegments.length - findings.length}</strong></div><p>This summary reflects entries saved in the local workspace.</p></aside></div>
+          <FindingCharts findings={findings} totalSegments={coronarySegments.length}/>
           <button className="back-button" onClick={() => navigate("workspace")}>← <span>Return to coronary map</span></button>
         </>}
       </main>

@@ -1,4 +1,5 @@
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, dialog, ipcMain } from "electron";
+import { writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -38,6 +39,26 @@ function createWindow(): void {
 void app.whenReady().then(() => {
   ipcMain.handle("patients:list", () => api("/patients/"));
   ipcMain.handle("patients:create", (_e, data) => api("/patients/", "POST", data));
+  ipcMain.handle("patients:get", (_e, id: number) => api(`/patients/${Number(id)}/`));
+  ipcMain.handle("patients:update", (_e, id: number, data) => api(`/patients/${Number(id)}/`, "PATCH", data));
+  ipcMain.handle("export:excel", async (event, options?: { patientId?: number; label?: string }) => {
+    const query = options?.patientId ? `?patient=${Number(options.patientId)}` : "";
+    const res = await fetch(`${API}/patients/export/excel/${query}`);
+    if (!res.ok) throw new Error(`API ${res.status}: ${await res.text()}`);
+    const file = Buffer.from(await res.arrayBuffer());
+    const label = (options?.label ?? "registry").replace(/[^\w-]+/g, "_");
+    const saveOptions = {
+      defaultPath: `philpci-${label}-${new Date().toLocaleDateString("en-CA")}.xlsx`,
+      filters: [{ name: "Excel workbook", extensions: ["xlsx"] }],
+    };
+    const parent = BrowserWindow.fromWebContents(event.sender);
+    const { canceled, filePath } = parent
+      ? await dialog.showSaveDialog(parent, saveOptions)
+      : await dialog.showSaveDialog(saveOptions);
+    if (canceled || !filePath) return null;
+    await writeFile(filePath, file);
+    return filePath;
+  });
   ipcMain.handle("procedures:list", () => api("/procedures/"));
   ipcMain.handle("procedures:create", (_e, data) => api("/procedures/", "POST", data));
 

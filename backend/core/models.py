@@ -200,6 +200,9 @@ class Finding(models.Model):
         OTHER = 'other', 'Other'
 
     id = models.CharField(max_length=64, primary_key=True)
+    patient = models.ForeignKey(
+        Patient, on_delete=models.CASCADE, null=True, blank=True, related_name='findings'
+    )
     segment_id = models.PositiveSmallIntegerField()
     lesion_type = models.CharField(max_length=2, choices=LesionType.choices)
     lesion_length_mm = models.FloatField()

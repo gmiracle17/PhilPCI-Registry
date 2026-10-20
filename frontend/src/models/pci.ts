@@ -10,6 +10,8 @@ export interface Patient {
   age: number | null;
   sex: "M" | "F" | "";
   weightKg?: number | null;
+  height_cm?: string | number | null;
+  weight_kg?: string | number | null;
 }
 
 export interface Intervention {
@@ -50,3 +52,23 @@ export type NewLesion = Omit<Lesion, "id" | "interventions"> & {
 export type NewProcedure = Omit<PciProcedure, "id" | "lesions"> & {
   lesions?: NewLesion[];
 };
+
+export type PatientRow = Record<string, unknown> & { id?: number };
+
+/** Full patient as returned by GET /api/patients/<id>/ */
+export interface PatientRecord extends Patient {
+  bmi: number | null;
+  episodes: PatientRow[];
+  procedures: (PatientRow & { complication?: PatientRow })[];
+  comorbidities: { comorbidity_name: string; details: string | null }[];
+  smoking_history?: PatientRow;
+  alcohol_history?: PatientRow;
+  prior_macce_records: PatientRow[];
+  ecg_results: PatientRow[];
+  lab_results: (PatientRow & { troponins?: PatientRow[] })[];
+  echocardiograms: PatientRow[];
+  outcomes: PatientRow[];
+}
+
+/** Body for PATCH /api/patients/<id>/ (see PatientIntakeSerializer) */
+export type PatientIntakePayload = Record<string, unknown>;

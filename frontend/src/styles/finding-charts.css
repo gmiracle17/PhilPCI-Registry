@@ -1,0 +1,11 @@
+.fc-card { margin-top: 16px; padding: 20px 24px; }
+.content-card.fc-card h2 { margin: 0 0 22px; font-size: 18px; }
+.fc-grid { margin-top: 6px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 24px; }
+.fc-chart { margin: 0; display: grid; gap: 14px; justify-items: center; align-content: start; }
+.fc-chart figcaption { font-size: 14px; font-weight: 600; color: #14213d; }
+.fc-chart svg { width: 120px; height: 120px; }
+.fc-legend { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; gap: 5px; font-size: 13px; color: #3d4a5c; }
+.fc-legend li { display: flex; align-items: center; gap: 8px; }
+.fc-legend strong { margin-left: auto; font-weight: 600; color: #14213d; }
+.fc-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.fc-empty { margin: 0; font-size: 13px; color: #5b6778; }
