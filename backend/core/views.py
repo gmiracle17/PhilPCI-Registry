@@ -33,13 +33,10 @@ from .serializers import (
 # ---------------------------------------------------------------------------
 
 _LABELS = {
-    "nt_probnp_pg_ml": "NT-proBNP (pg/mL)",
-    "egfr": "eGFR",
     "type_4a_4b_4c_mi": "Type 4A/4B/4C MI",
     "syntax_score_post_ptca_ira": "SYNTAX score after PTCA of IRA",
     "heart_failure_functional_class_pre_index_stemi": "Heart failure functional class (pre-index STEMI)",
     "active_chest_pain_at_pci": "Active chest pain at PCI",
-    "concomitant_nontb_infection": "Concomitant non-TB infection",
     "smoking": "Smoking status",
     "alcohol_intake": "Alcohol intake status",
 }
@@ -121,7 +118,7 @@ def _add_sheet(wb, title, queryset, fields, patient_of, lead=(), extra=()):
         row += [_cell(_value(obj, f)) for f in fields]
         row += [_cell(read(obj)) for _, read in extra]
         ws.append(row)
-        for cell in ws[ws.max_row]:  # keep user text that starts with "=" as text, not a formula
+        for cell in ws[ws.max_row]:
             if isinstance(cell.value, str) and cell.value.startswith("="):
                 cell.data_type = "s"
     _style(ws)
@@ -138,8 +135,9 @@ def _one_to_one_columns(attr, model):
 
 class PatientViewSet(viewsets.ModelViewSet):
     queryset = Patient.objects.all().prefetch_related(
-        "episodes", "procedures", "comorbidities", "prior_macce_records",
-        "ecg_results", "nt_pro_bnp_results", "troponin_results", "creatinine_results", "egfr_results", "lipid_profile_results", "echocardiograms", "outcomes"
+        "episodes", "procedures", "complications", "comorbidities__comorbidity", "prior_macce_records",
+        "ecg_results", "ntprobnp_results", "troponins", "creatinines", "egfrs", "lipid_profiles",
+        "echocardiograms", "outcomes",
     ).select_related("smoking_history", "alcohol_history")
     serializer_class = PatientSerializer
 
@@ -158,7 +156,7 @@ class PatientViewSet(viewsets.ModelViewSet):
         def scoped(queryset, lookup):
             return queryset.filter(**{lookup: int(pid)}) if pid else queryset
 
-        by_patient = lambda obj: obj.patient  # noqa: E731
+        by_patient = lambda obj: obj.patient
         order = ("patient__patient_code", "pk")
         wb = openpyxl.Workbook()
         wb.remove(wb.active)
@@ -222,11 +220,8 @@ class PatientViewSet(viewsets.ModelViewSet):
             _fields(PciProcedure), by_patient,
         )
         _add_sheet(
-            wb, "Complications",
-            scoped(PciComplication.objects.select_related("procedure__patient").order_by(
-                "procedure__patient__patient_code", "pk"), "procedure__patient_id"),
-            _fields(PciComplication), lambda obj: obj.procedure.patient,
-            lead=[("Procedure date and time", lambda obj: obj.procedure.performed_at)],
+            wb, "Complications", scoped(PciComplication.objects.select_related("patient").order_by(*order), "patient_id"),
+            _fields(PciComplication), by_patient,
         )
         _add_sheet(
             wb, "Outcomes", scoped(PatientOutcome.objects.select_related("patient").order_by(*order), "patient_id"),
@@ -254,7 +249,7 @@ class CardiologistViewSet(viewsets.ModelViewSet):
 
 
 class StemiEpisodeViewSet(viewsets.ModelViewSet):
-    queryset = StemiEpisode.objects.all().select_related("patient", "cardiologist")
+    queryset = StemiEpisode.objects.all().select_related("patient")
     serializer_class = StemiEpisodeSerializer
 
 
@@ -318,7 +313,7 @@ class EchocardiogramViewSet(viewsets.ModelViewSet):
 
 
 class PciProcedureViewSet(viewsets.ModelViewSet):
-    queryset = PciProcedure.objects.select_related("complication", "patient", "stemi_episode")
+    queryset = PciProcedure.objects.select_related("patient", "stemi_episode")
     serializer_class = PciProcedureSerializer
 
 

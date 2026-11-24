@@ -3,8 +3,8 @@ import "../../styles/patient-data-form.css";
 import type { Patient } from "../../models/pci";
 import { patientRepository } from "../../repositories/patientRepository";
 import {
-  CARDS, COMORBIDITIES, TRIBOOL, bmi, blankTroponin, buildPayload, describeError, elapsed, toFormState,
-  type Field, type FormState, type TroponinRow,
+  CARDS, COMORBIDITIES, LAB_SECTIONS, TRIBOOL, bmi, blankLabRow, buildPayload, describeError, elapsed, toFormState,
+  type Field, type FormState, type LabRow, type LabSection,
 } from "./patientDataSchema";
 
 interface Props {
@@ -55,11 +55,15 @@ export function PatientDataForm({ patient, onBack, onSaved }: Props) {
   };
   const setValue = (key: string, value: string) => update((s) => ({ ...s, values: { ...s.values, [key]: value } }));
   const setComorbid = (name: string, entry: { on: boolean; details: string }) => update((s) => ({ ...s, comorbid: { ...s.comorbid, [name]: entry } }));
-  const setTroponin = (index: number, change: Partial<TroponinRow>) =>
-    update((s) => ({ ...s, troponins: s.troponins.map((row, i) => (i === index ? { ...row, ...change } : row)) }));
-  const addTroponin = () => update((s) => ({ ...s, troponins: [...s.troponins, blankTroponin()] }));
-  const removeTroponin = (index: number) =>
-    update((s) => ({ ...s, troponins: s.troponins.length > 1 ? s.troponins.filter((_, i) => i !== index) : [blankTroponin()] }));
+  const setLab = (lab: LabSection, index: number, change: Partial<LabRow>) =>
+    update((s) => ({ ...s, labs: { ...s.labs, [lab.key]: s.labs[lab.key].map((row, i) => (i === index ? { ...row, ...change } : row)) } }));
+  const addLab = (lab: LabSection) =>
+    update((s) => ({ ...s, labs: { ...s.labs, [lab.key]: [...s.labs[lab.key], blankLabRow(lab)] } }));
+  const removeLab = (lab: LabSection, index: number) =>
+    update((s) => {
+      const rows = s.labs[lab.key].filter((_, i) => i !== index);
+      return { ...s, labs: { ...s.labs, [lab.key]: rows.length ? rows : [blankLabRow(lab)] } };
+    });
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -118,16 +122,18 @@ export function PatientDataForm({ patient, onBack, onSaved }: Props) {
         })}
       </div>}
 
-      {card.extra === "troponins" && <div className="df-troponins">
-        <h3>hs-Troponin I / Troponin I</h3>
-        {state.troponins.map((row, index) => <div className="df-troponin-row" key={index}>
-          <label><span>Date and time</span><input type="datetime-local" value={row.timestamp} onChange={(event) => setTroponin(index, { timestamp: event.target.value })}/></label>
-          <label><span>Absolute value</span><input type="number" step="any" min="0" value={row.value} onChange={(event) => setTroponin(index, { value: event.target.value })}/></label>
-          <label><span>Above cut-off (×)</span><input type="number" step="any" min="0" value={row.fold} onChange={(event) => setTroponin(index, { fold: event.target.value })}/></label>
-          <button type="button" className="df-link" onClick={() => removeTroponin(index)}>Remove</button>
+      {card.extra === "labs" && LAB_SECTIONS.map((lab) => <div className="df-troponins df-lab" key={lab.key}>
+        <h3>{lab.title}</h3>
+        {state.labs[lab.key].map((row, index) => <div className="df-troponin-row df-lab-row" key={index}>
+          <label><span>Date and time</span><input type="datetime-local" value={row.timestamp} onChange={(event) => setLab(lab, index, { timestamp: event.target.value })}/></label>
+          {lab.columns.map((column) => <label key={column.field}>
+            <span>{column.label}</span>
+            <input type="number" step="any" min="0" value={row[column.field] ?? ""} onChange={(event) => setLab(lab, index, { [column.field]: event.target.value })}/>
+          </label>)}
+          <button type="button" className="df-link" onClick={() => removeLab(lab, index)}>Remove</button>
         </div>)}
-        <button type="button" className="df-link" onClick={addTroponin}>+ Add troponin value</button>
-      </div>}
+        <button type="button" className="df-link" onClick={() => addLab(lab)}>+ Add {lab.addLabel}</button>
+      </div>)}
     </section>)}
 
     <div className="df-actions">

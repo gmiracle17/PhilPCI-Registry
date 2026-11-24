@@ -117,12 +117,13 @@ class PatientSerializer(serializers.ModelSerializer):
     alcohol_history = AlcoholHistorySerializer(read_only=True)
     prior_macce_records = PriorMacceSerializer(many=True, read_only=True)
     ecg_results = EcgResultSerializer(many=True, read_only=True)
-    ntProBNPResults = NtProBNPResultsSerializer(many=True, read_only=True)
-    troponin_results = TroponinResultsSerializer(many=True, read_only=True)
-    creatinine_results = CreatinineResultsSerializer(many=True, read_only=True)
-    egfr_results = EgfrResultsSerializer(many=True, read_only=True)
-    lipid_profile_results = LipidProfileResultsSerializer(many=True, read_only=True)
+    ntprobnp_results = NtProBNPResultsSerializer(many=True, read_only=True)
+    troponin_results = TroponinResultsSerializer(many=True, read_only=True, source="troponins")
+    creatinine_results = CreatinineResultsSerializer(many=True, read_only=True, source="creatinines")
+    egfr_results = EgfrResultsSerializer(many=True, read_only=True, source="egfrs")
+    lipid_profile_results = LipidProfileResultsSerializer(many=True, read_only=True, source="lipid_profiles")
     echocardiograms = EchocardiogramSerializer(many=True, read_only=True)
+    complications = PciComplicationSerializer(many=True, read_only=True)
     outcomes = PatientOutcomeSerializer(many=True, read_only=True)
 
     class Meta:
@@ -137,6 +138,18 @@ class PatientSerializer(serializers.ModelSerializer):
 # untouched. Responses use the regular PatientSerializer shape.
 # ---------------------------------------------------------------------------
 
+class RequiredOnSaveMixin:
+    """DRF skips required-field checks for nested data on PATCH (partial) requests, so rows that
+    would be created from scratch must enforce their essential fields explicitly."""
+    required_on_save = ()
+
+    def validate(self, attrs):
+        missing = {name: ["This field is required."] for name in self.required_on_save if attrs.get(name) in (None, "")}
+        if missing:
+            raise serializers.ValidationError(missing)
+        return super().validate(attrs)
+
+
 class IntakeComorbiditySerializer(serializers.Serializer):
     name = serializers.CharField(max_length=100)
     details = serializers.CharField(max_length=100, required=False, allow_blank=True, allow_null=True)
@@ -147,14 +160,26 @@ class IntakeEpisodeSerializer(serializers.ModelSerializer):
         model = StemiEpisode
         exclude = ["patient"]
 
+    def validate(self, attrs):
+        start = attrs.get("index_chest_pain_date")
+        for field, label in (("er_consult_date", "ER consult"), ("pci_date", "PCI")):
+            end = attrs.get(field)
+            if start and end and end < start:
+                raise serializers.ValidationError({field: f"{label} cannot be before the index chest pain."})
+        return attrs
 
-class IntakeSmokingSerializer(serializers.ModelSerializer):
+
+class IntakeSmokingSerializer(RequiredOnSaveMixin, serializers.ModelSerializer):
+    required_on_save = ("smoking",)
+
     class Meta:
         model = SmokingHistory
         exclude = ["patient"]
 
 
-class IntakeAlcoholSerializer(serializers.ModelSerializer):
+class IntakeAlcoholSerializer(RequiredOnSaveMixin, serializers.ModelSerializer):
+    required_on_save = ("alcohol_intake",)
+
     class Meta:
         model = AlcoholHistory
         exclude = ["patient"]
@@ -171,30 +196,45 @@ class IntakeEcgSerializer(serializers.ModelSerializer):
         model = EcgResult
         exclude = ["patient"]
 
-class IntakeNtProBNPSerializer(serializers.ModelSerializer):
+class IntakeNtProBNPSerializer(RequiredOnSaveMixin, serializers.ModelSerializer):
+    required_on_save = ("timestamp", "value")
+
     class Meta:
         model = ntProBNPResults
         exclude = ["patient"]
 
-class IntakeTroponinSerializer(serializers.ModelSerializer):
+
+class IntakeTroponinSerializer(RequiredOnSaveMixin, serializers.ModelSerializer):
+    required_on_save = ("timestamp", "absolute_value")
+
     class Meta:
         model = TroponinResults
         exclude = ["patient"]
 
-class IntakeCreatinineSerializer(serializers.ModelSerializer):
+
+class IntakeCreatinineSerializer(RequiredOnSaveMixin, serializers.ModelSerializer):
+    required_on_save = ("timestamp", "value")
+
     class Meta:
         model = CreatinineResults
         exclude = ["patient"]
 
-class IntakeEgfrSerializer(serializers.ModelSerializer):
+
+class IntakeEgfrSerializer(RequiredOnSaveMixin, serializers.ModelSerializer):
+    required_on_save = ("timestamp", "value")
+
     class Meta:
         model = EgfrResults
         exclude = ["patient"]
 
-class IntakeLipidProfileSerializer(serializers.ModelSerializer):
+
+class IntakeLipidProfileSerializer(RequiredOnSaveMixin, serializers.ModelSerializer):
+    required_on_save = ("timestamp",)
+
     class Meta:
         model = LipidProfileResults
         exclude = ["patient"]
+
 
 class IntakeEchoSerializer(serializers.ModelSerializer):
     class Meta:
@@ -208,7 +248,7 @@ class IntakeComplicationSerializer(serializers.ModelSerializer):
         exclude = ["patient"]
 
 
-class IntakeProcedureSerializer(PciProcedureSerializer):
+class IntakeProcedureSerializer(serializers.ModelSerializer):
     class Meta:
         model = PciProcedure
         exclude = ["patient", "stemi_episode"]
@@ -227,28 +267,36 @@ class PatientIntakeSerializer(serializers.ModelSerializer):
     episode = IntakeEpisodeSerializer(required=False, allow_null=True)
     prior_macce = IntakePriorMacceSerializer(required=False, allow_null=True)
     ecg = IntakeEcgSerializer(required=False, allow_null=True)
-    ntprobnp = IntakeNtProBNPSerializer(required=False, allow_null=True)
-    troponin = IntakeTroponinSerializer(required=False, allow_null=True)
-    creatinine = IntakeCreatinineSerializer(required=False, allow_null=True)
-    egfr = IntakeEgfrSerializer(required=False, allow_null=True)
-    lipid_profile = IntakeLipidProfileSerializer(required=False, allow_null=True)
+    ntprobnp_results = IntakeNtProBNPSerializer(many=True, required=False)
+    troponin_results = IntakeTroponinSerializer(many=True, required=False)
+    creatinine_results = IntakeCreatinineSerializer(many=True, required=False)
+    egfr_results = IntakeEgfrSerializer(many=True, required=False)
+    lipid_profile_results = IntakeLipidProfileSerializer(many=True, required=False)
     echo_initial = IntakeEchoSerializer(required=False, allow_null=True)
     echo_follow_up = IntakeEchoSerializer(required=False, allow_null=True)
     procedure = IntakeProcedureSerializer(required=False, allow_null=True)
+    complication = IntakeComplicationSerializer(required=False, allow_null=True)
     outcome = IntakeOutcomeSerializer(required=False, allow_null=True)
 
+    LAB_MODELS = {
+        "ntprobnp_results": ntProBNPResults,
+        "troponin_results": TroponinResults,
+        "creatinine_results": CreatinineResults,
+        "egfr_results": EgfrResults,
+        "lipid_profile_results": LipidProfileResults,
+    }
     SECTIONS = (
         "comorbidities", "smoking", "alcohol", "episode", "prior_macce", "ecg",
-        "ntprobnp", "troponin", "creatinine", "egfr", "lipid_profile", "echo_initial", "echo_follow_up", "procedure", "outcome",
+        *LAB_MODELS, "echo_initial", "echo_follow_up", "procedure", "complication", "outcome",
     )
 
     class Meta:
         model = Patient
         fields = [
             "id", "initials", "patient_code", "age", "sex", "height_cm", "weight_kg",
-            "comorbidities", "smoking", "alcohol", "episode", "prior_macce",
-            "ecg", "ntprobnp", "troponin", "creatinine", "egfr", "lipid_profile", "echo_initial", "echo_follow_up",
-            "procedure", "outcome",
+            "comorbidities", "smoking", "alcohol", "episode", "prior_macce", "ecg",
+            "ntprobnp_results", "troponin_results", "creatinine_results", "egfr_results", "lipid_profile_results",
+            "echo_initial", "echo_follow_up", "procedure", "complication", "outcome",
         ]
 
     @transaction.atomic
@@ -280,7 +328,7 @@ class PatientIntakeSerializer(serializers.ModelSerializer):
 
     @staticmethod
     def _upsert_one(model, patient, data, **lookup):
-        obj = model.objects.filter(patient=patient, **lookup).first()
+        obj = model.objects.filter(patient=patient, **lookup).order_by("pk").first()
         if obj is None:
             return model.objects.create(patient=patient, **lookup, **data)
         for attr, value in data.items():
@@ -298,41 +346,24 @@ class PatientIntakeSerializer(serializers.ModelSerializer):
                     defaults={"details": item.get("details")},
                 )
 
-        if "procedure" in s:
-            procedure_data = s["procedure"]
-            stemi_episode_data = procedure_data.pop("stemi_episode", None)
-            if stemi_episode_data:
-                episode = self._upsert_one(StemiEpisode, patient, stemi_episode_data)
-                procedure_data["stemi_episode"] = episode
-            self._upsert_one(PciProcedure, patient, procedure_data)
-
-        if "complication" in s:
-            self._upsert_one(PciComplication, patient, s["complication"])
-
         if "smoking" in s:
             SmokingHistory.objects.update_or_create(patient=patient, defaults=s["smoking"])
         if "alcohol" in s:
             AlcoholHistory.objects.update_or_create(patient=patient, defaults=s["alcohol"])
 
+        episode = None
         if "episode" in s:
-            self._upsert_one(StemiEpisode, patient, s["episode"])
+            episode = self._upsert_one(StemiEpisode, patient, s["episode"])
+
         if "prior_macce" in s:
             self._upsert_one(PriorMacce, patient, s["prior_macce"])
         if "ecg" in s:
             self._upsert_one(EcgResult, patient, s["ecg"])
-        if "outcome" in s:
-            self._upsert_one(PatientOutcome, patient, s["outcome"])
 
-        if "ntprobnp" in s:
-            self._upsert_one(ntProBNPResults, patient, s["ntprobnp"])
-        if "troponin" in s:
-            self._upsert_one(TroponinResults, patient, s["troponin"])
-        if "creatinine" in s:
-            self._upsert_one(CreatinineResults, patient, s["creatinine"])
-        if "egfr" in s:
-            self._upsert_one(EgfrResults, patient, s["egfr"])
-        if "lipid_profile" in s:
-            self._upsert_one(LipidProfileResults, patient, s["lipid_profile"])
+        for name, model in self.LAB_MODELS.items():
+            if name in s:
+                model.objects.filter(patient=patient).delete()
+                model.objects.bulk_create([model(patient=patient, **row) for row in s[name]])
 
         if "echo_initial" in s:
             self._upsert_one(Echocardiogram, patient, s["echo_initial"],
@@ -340,6 +371,17 @@ class PatientIntakeSerializer(serializers.ModelSerializer):
         if "echo_follow_up" in s:
             self._upsert_one(Echocardiogram, patient, s["echo_follow_up"],
                              echo_type=Echocardiogram.EchoType.FOLLOW_UP)
+
+        if "procedure" in s:
+            procedure_data = dict(s["procedure"])
+            procedure_data["stemi_episode"] = episode or patient.episodes.order_by("pk").first()
+            self._upsert_one(PciProcedure, patient, procedure_data)
+
+        if "complication" in s:
+            self._upsert_one(PciComplication, patient, s["complication"])
+        if "outcome" in s:
+            self._upsert_one(PatientOutcome, patient, s["outcome"])
+
 
 class FindingInterventionSerializer(serializers.Serializer):
     performed = serializers.BooleanField(source="intervention_performed")

@@ -65,6 +65,18 @@ class StemiEpisode(models.Model):
     active_chest_pain_at_pci = models.BooleanField(default=False, blank=True, null=True)
 
     @property
+    def time_between_indexchestpain_erconsult(self):
+        if self.index_chest_pain_date and self.er_consult_date:
+            return self.er_consult_date - self.index_chest_pain_date
+        return None
+
+    @property
+    def time_between_indexchestpain_pci(self):
+        if self.index_chest_pain_date and self.pci_date:
+            return self.pci_date - self.index_chest_pain_date
+        return None
+
+    @property
     def chestpain_to_er_days_hours(self):
         return days_hours(self.time_between_indexchestpain_erconsult)
 
