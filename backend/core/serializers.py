@@ -2,7 +2,7 @@ from django.db import transaction
 from rest_framework import serializers
 from .models import (
     Patient, Cardiologist, StemiEpisode, PriorMacce,
-    PciProcedure, Lesion, Intervention, Finding,
+    PciProcedure, Finding,
     ComorbidityType, PatientComorbidity, SmokingHistory, AlcoholHistory,
     EcgResult, LabResult, TroponinSerial, Echocardiogram,
     PciComplication, PatientOutcome
@@ -78,20 +78,6 @@ class EchocardiogramSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
 
-class InterventionSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Intervention
-        exclude = ["lesion"]
-
-
-class LesionSerializer(serializers.ModelSerializer):
-    interventions = InterventionSerializer(many=True, required=False)
-
-    class Meta:
-        model = Lesion
-        exclude = ["procedure"]
-
-
 class PciComplicationSerializer(serializers.ModelSerializer):
     class Meta:
         model = PciComplication
@@ -99,22 +85,17 @@ class PciComplicationSerializer(serializers.ModelSerializer):
 
 
 class PciProcedureSerializer(serializers.ModelSerializer):
-    lesions = LesionSerializer(many=True, required=False)
     complication = PciComplicationSerializer(read_only=True)
 
     class Meta:
         model = PciProcedure
         fields = "__all__"
 
-    def create(self, validated_data):
-        lesions = validated_data.pop("lesions", [])
-        procedure = PciProcedure.objects.create(**validated_data)
-        for lesion_data in lesions:
-            interventions = lesion_data.pop("interventions", [])
-            lesion = Lesion.objects.create(procedure=procedure, **lesion_data)
-            for i in interventions:
-                Intervention.objects.create(lesion=lesion, **i)
-        return procedure
+    def to_internal_value(self, data):
+        removed = {"lesions", "used_ivus", "used_oct", "used_rotational_atherectomy"} & set(data)
+        if removed:
+            raise serializers.ValidationError({key: "Record lesion and intervention details through /api/findings/." for key in removed})
+        return super().to_internal_value(data)
 
 
 class StemiEpisodeSerializer(serializers.ModelSerializer):
@@ -217,7 +198,7 @@ class IntakeComplicationSerializer(serializers.ModelSerializer):
         exclude = ["procedure"]
 
 
-class IntakeProcedureSerializer(serializers.ModelSerializer):
+class IntakeProcedureSerializer(PciProcedureSerializer):
     complication = IntakeComplicationSerializer(required=False)
 
     class Meta:
@@ -339,10 +320,10 @@ class PatientIntakeSerializer(serializers.ModelSerializer):
         if "procedure" in s:
             data = dict(s["procedure"])
             complication = data.pop("complication", None)
+            existing = patient.procedures.order_by("pk").first()
+            if existing is None or existing.stemi_episode_id is None:
+                data["stemi_episode"] = patient.episodes.order_by("-id").first()
             proc = self._upsert_one(PciProcedure, patient, data)
-            if proc.stemi_episode_id is None:
-                proc.stemi_episode = patient.episodes.order_by("-id").first()
-                proc.save(update_fields=["stemi_episode"])
             if complication is not None:
                 PciComplication.objects.update_or_create(procedure=proc, defaults=complication)
 
@@ -352,8 +333,8 @@ class FindingInterventionSerializer(serializers.Serializer):
     deviceType = serializers.ChoiceField(
         choices=Finding.DeviceType.choices, source="device_type", allow_blank=True, default=""
     )
-    deviceDiameterMm = serializers.FloatField(source="device_diameter_mm", allow_null=True, default=None)
-    deviceLengthMm = serializers.FloatField(source="device_length_mm", allow_null=True, default=None)
+    deviceDiameterMm = serializers.FloatField(source="device_diameter_mm", min_value=0, allow_null=True, default=None)
+    deviceLengthMm = serializers.FloatField(source="device_length_mm", min_value=0, allow_null=True, default=None)
     ivus = serializers.BooleanField()
     oct = serializers.BooleanField()
     rotationalAtherectomy = serializers.BooleanField(source="rotational_atherectomy")
@@ -382,3 +363,13 @@ class FindingSerializer(serializers.ModelSerializer):
             "id", "patientId", "segmentId", "lesionType", "lesionLengthMm", "stenosisPercent",
             "calcification", "notes", "intervention", "createdAt", "updatedAt",
         ]
+
+    def validate(self, attrs):
+        current = self.instance
+        performed = attrs.get("intervention_performed", getattr(current, "intervention_performed", False))
+        if not performed:
+            for field in ("device_type", "device_diameter_mm", "device_length_mm"):
+                value = attrs.get(field, getattr(current, field, None))
+                if value not in (None, ""):
+                    raise serializers.ValidationError({"intervention": "Device details require an intervention to be performed."})
+        return attrs

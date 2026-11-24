@@ -211,8 +211,7 @@ class PatientViewSet(viewsets.ModelViewSet):
         )
         _add_sheet(
             wb, "Procedures", scoped(PciProcedure.objects.select_related("patient").order_by(*order), "patient_id"),
-            # IVUS / OCT / atherectomy are recorded per finding, so the unused procedure-level flags are left out.
-            _fields(PciProcedure, skip=("used_ivus", "used_oct", "used_rotational_atherectomy")), by_patient,
+            _fields(PciProcedure), by_patient,
         )
         _add_sheet(
             wb, "Complications",
@@ -297,7 +296,7 @@ class EchocardiogramViewSet(viewsets.ModelViewSet):
 
 
 class PciProcedureViewSet(viewsets.ModelViewSet):
-    queryset = PciProcedure.objects.prefetch_related("lesions__interventions").select_related("complication")
+    queryset = PciProcedure.objects.select_related("complication", "patient", "stemi_episode")
     serializer_class = PciProcedureSerializer
 
 
@@ -323,7 +322,7 @@ class FindingViewSet(viewsets.ModelViewSet):
     def update(self, request, *args, **kwargs):
         instance = self.get_queryset().filter(pk=kwargs["pk"]).first()
         data = {**request.data, "id": kwargs["pk"]}
-        serializer = self.get_serializer(instance, data=data)
+        serializer = self.get_serializer(instance, data=data, partial=kwargs.get("partial", False) and instance is not None)
         serializer.is_valid(raise_exception=True)
         serializer.save()
         code = status.HTTP_200_OK if instance else status.HTTP_201_CREATED

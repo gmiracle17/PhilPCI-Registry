@@ -1,6 +1,6 @@
 export type LesionType = "A" | "B1" | "B2" | "C";
 export type Calcification = "none" | "mild" | "moderate" | "severe";
-export type DeviceType = "balloon" | "drug-eluting-stent" | "bare-metal-stent" | "other";
+export type DeviceType = "semi-compliant-balloon" | "non-compliant-balloon" | "drug-eluting-balloon" | "balloon" | "drug-eluting-stent" | "bare-metal-stent" | "other";
 
 export interface Intervention {
   performed: boolean;
