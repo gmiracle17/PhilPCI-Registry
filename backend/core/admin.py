@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Patient, Cardiologist, StemiEpisode, PriorMacce, PciProcedure, Finding, ComorbidityType, PatientComorbidity, SmokingHistory, AlcoholHistory, EcgResult, LabResult, TroponinSerial, Echocardiogram, PciComplication, PatientOutcome
+from .models import Patient, Cardiologist, StemiEpisode, PriorMacce, PciProcedure, Finding, ComorbidityType, PatientComorbidity, SmokingHistory, AlcoholHistory, EcgResult, ntProBNPResults, TroponinResults, CreatinineResults, EgfrResults, LipidProfileResults, Echocardiogram, PciComplication, PatientOutcome
 
 admin.site.register(Patient)
 admin.site.register(Cardiologist)
@@ -12,8 +12,11 @@ admin.site.register(PatientComorbidity)
 admin.site.register(SmokingHistory)
 admin.site.register(AlcoholHistory)
 admin.site.register(EcgResult)
-admin.site.register(LabResult)
-admin.site.register(TroponinSerial)
+admin.site.register(ntProBNPResults)
+admin.site.register(TroponinResults)
+admin.site.register(CreatinineResults)
+admin.site.register(EgfrResults)
+admin.site.register(LipidProfileResults)
 admin.site.register(Echocardiogram)
 admin.site.register(PciComplication)
 admin.site.register(PatientOutcome)

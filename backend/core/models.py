@@ -1,6 +1,12 @@
 from django.db import models
+from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 
+def days_hours(delta):
+    if delta is None:
+        return None
+    total_hours = int(delta.total_seconds() // 3600)
+    return divmod(total_hours, 24)
 
 class Patient(models.Model):
     class Sex(models.TextChoices):
@@ -10,12 +16,8 @@ class Patient(models.Model):
 
     initials = models.CharField(max_length=10, blank=True)
     patient_code = models.CharField(max_length=30, unique=True)
-    first_name = models.CharField(max_length=50, blank=True)
-    last_name = models.CharField(max_length=50, blank=True)
-    date_of_birth = models.DateField(blank=True, null=True)
     age = models.PositiveSmallIntegerField(blank=True, null=True)
     sex = models.CharField(max_length=1, choices=Sex.choices, blank=True)
-
     height_cm = models.DecimalField(max_digits=5, decimal_places=2, blank=True, null=True)
     weight_kg = models.DecimalField(max_digits=5, decimal_places=2, blank=True, null=True)
 
@@ -27,7 +29,7 @@ class Patient(models.Model):
         return None
 
     def __str__(self):
-        return f"{self.patient_code} ({self.first_name} {self.last_name})"
+        return f"{self.patient_code} - {self.initials}"
 
 
 class Cardiologist(models.Model):
@@ -45,14 +47,13 @@ class StemiEpisode(models.Model):
         III = 'III', 'Class III'
         IV = 'IV', 'Class IV'
 
+    class FunctionalClass(models.TextChoices):
+        I = 'I', 'Class I'
+        II = 'II', 'Class II'
+        III = 'III', 'Class III'
+        IV = 'IV', 'Class IV'
+
     patient = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name='episodes')
-    cardiologist = models.ForeignKey(
-        Cardiologist,
-        on_delete=models.SET_NULL,
-        blank=True,
-        null=True,
-        related_name='episodes'
-    )
     index_chest_pain_date = models.DateTimeField(blank=True, null=True)
     er_consult_date = models.DateTimeField(blank=True, null=True)
     pci_date = models.DateTimeField(blank=True, null=True)
@@ -60,24 +61,26 @@ class StemiEpisode(models.Model):
     stemi_wall_involvement = models.CharField(max_length=100, blank=True)
     killip_class = models.CharField(max_length=5, choices=KillipClass.choices, blank=True)
     grace_score = models.IntegerField(blank=True, null=True)
-    heart_failure_functional_class_pre_index_stemi = models.CharField(max_length=50, blank=True)
+    heart_failure_functional_class_pre_index_stemi = models.CharField(max_length=5, choices=FunctionalClass.choices, blank=True)
     active_chest_pain_at_pci = models.BooleanField(default=False, blank=True, null=True)
-    concomitant_nontb_infection = models.CharField(max_length=50, blank=True)
 
     @property
-    def time_between_indexchestpain_erconsult(self):
-        if self.er_consult_date and self.index_chest_pain_date:
-            return self.er_consult_date - self.index_chest_pain_date
-        return None
+    def chestpain_to_er_days_hours(self):
+        return days_hours(self.time_between_indexchestpain_erconsult)
 
     @property
-    def time_between_indexchestpain_pci(self):
-        if self.pci_date and self.index_chest_pain_date:
-            return self.pci_date - self.index_chest_pain_date
-        return None
+    def chestpain_to_pci_days_hours(self):
+        return days_hours(self.time_between_indexchestpain_pci)
 
+    def clean(self):
+        start = self.index_chest_pain_date
+        if start and self.er_consult_date and self.er_consult_date < start:
+            raise ValidationError({"er_consult_date": "ER consult cannot be before the index chest pain."})
+        if start and self.pci_date and self.pci_date < start:
+            raise ValidationError({"pci_date": "PCI cannot be before the index chest pain."})
+        
     def __str__(self):
-        return f"STEMI Episode for Patient #{self.patient.patient_code}"
+        return f"{self.patient.patient_code} - STEMI"
 
 
 class PriorMacce(models.Model):
@@ -93,7 +96,7 @@ class PriorMacce(models.Model):
     cerebrovascular_disease_date = models.DateField(blank=True, null=True)
 
     def __str__(self):
-        return f"Prior MACCE - Patient {self.patient.patient_code}"
+        return f"{self.patient.patient_code} - Prior MACCE"
 
 
 class PciProcedure(models.Model):
@@ -130,7 +133,7 @@ class PciProcedure(models.Model):
         super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"PCI for {self.patient.patient_code} at {self.performed_at}"
+        return f"{self.patient.patient_code} - PCI"
 
 
 class Finding(models.Model):
@@ -181,7 +184,7 @@ class Finding(models.Model):
         ordering = ['created_at']
 
     def __str__(self):
-        return f"Finding {self.id} (Segment {self.segment_id})"
+        return f"{self.patient.patient_code} - (Segment {self.segment_id})"
 
 
 class ComorbidityType(models.Model):
@@ -222,7 +225,7 @@ class SmokingHistory(models.Model):
     total_packyears_lifetime = models.IntegerField(blank=True, null=True)
 
     def __str__(self):
-        return f"{self.patient.patient_code} - {self.smoking}"
+        return f"{self.patient.patient_code} - Smoking History"
 
 
 class AlcoholHistory(models.Model):
@@ -241,7 +244,7 @@ class AlcoholHistory(models.Model):
     history_of_binge = models.IntegerField(blank=True, null=True)
 
     def __str__(self):
-        return f"{self.patient.patient_code} - {self.alcohol_intake}"
+        return f"{self.patient.patient_code} - Alcohol History"
 
 
 class EcgResult(models.Model):
@@ -254,18 +257,44 @@ class EcgResult(models.Model):
     interpretation = models.TextField(blank=True)
 
     def __str__(self):
-        return f"ECG for {self.patient.patient_code} on {self.date_of_ecg}"
+        return f"{self.patient.patient_code} - ECG"
 
+class ntProBNPResults(models.Model):
+    patient = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name='ntprobnp_results')
+    timestamp = models.DateTimeField()
+    value = models.DecimalField(max_digits=8, decimal_places=3)
 
-class LabResult(models.Model):
-    patient = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name='lab_results')
-    result_datetime = models.DateTimeField()
+    def __str__(self):
+        return f"{self.patient.patient_code} - nt-proBNP Result at {self.timestamp.strftime('%Y-%m-%d')}"
+    
+class TroponinResults(models.Model):
+    patient = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name='troponins')
+    timestamp = models.DateTimeField()
+    absolute_value = models.DecimalField(max_digits=8, decimal_places=3)
+    elevation_above_cutoff_fold = models.DecimalField(max_digits=6, decimal_places=2, blank=True, null=True)
 
-    nt_probnp_pg_ml = models.DecimalField(max_digits=10, decimal_places=2, blank=True, null=True)
+    def __str__(self):
+        return f"{self.patient.patient_code} - Troponin at {self.timestamp.strftime('%Y-%m-%d')}"
 
-    creatinine_mg_dl = models.DecimalField(max_digits=5, decimal_places=2, blank=True, null=True)
-    egfr = models.DecimalField(max_digits=5, decimal_places=2, blank=True, null=True)
+class CreatinineResults(models.Model):
+    patient = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name='creatinines')
+    timestamp = models.DateTimeField()
+    value = models.DecimalField(max_digits=8, decimal_places=3)
 
+    def __str__(self):
+        return f"{self.patient.patient_code} - Creatinine Result at {self.timestamp.strftime('%Y-%m-%d')}"
+
+class EgfrResults(models.Model):
+    patient = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name='egfrs')
+    timestamp = models.DateTimeField()
+    value = models.DecimalField(max_digits=8, decimal_places=3)
+
+    def __str__(self):
+        return f"{self.patient.patient_code} - eGFR Result at {self.timestamp.strftime('%Y-%m-%d')}"
+
+class LipidProfileResults(models.Model):
+    patient = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name='lipid_profiles')
+    timestamp = models.DateTimeField()
     total_cholesterol_mg_dl = models.DecimalField(max_digits=6, decimal_places=2, blank=True, null=True)
     total_cholesterol_mmol_l = models.DecimalField(max_digits=6, decimal_places=2, blank=True, null=True)
     triglycerides_mg_dl = models.DecimalField(max_digits=6, decimal_places=2, blank=True, null=True)
@@ -278,18 +307,7 @@ class LabResult(models.Model):
     hdl_mmol_l = models.DecimalField(max_digits=6, decimal_places=2, blank=True, null=True)
 
     def __str__(self):
-        return f"Lab Result for {self.patient.patient_code} at {self.result_datetime}"
-
-
-class TroponinSerial(models.Model):
-    lab_result = models.ForeignKey(LabResult, on_delete=models.CASCADE, related_name='troponins')
-    timestamp = models.DateTimeField()
-    absolute_value = models.DecimalField(max_digits=8, decimal_places=3)
-    elevation_above_cutoff_fold = models.DecimalField(max_digits=6, decimal_places=2, blank=True, null=True)
-
-    def __str__(self):
-        return f"Troponin {self.absolute_value} at {self.timestamp}"
-
+        return f"{self.patient.patient_code} - Lipid Profile Result at {self.timestamp.strftime('%Y-%m-%d')}"
 
 class Echocardiogram(models.Model):
     class EchoType(models.TextChoices):
@@ -308,11 +326,11 @@ class Echocardiogram(models.Model):
     diastolic_dysfunction = models.BooleanField(default=False)
 
     def __str__(self):
-        return f"{self.get_echo_type_display()} Echo for {self.patient.patient_code}"
+        return f"{self.patient.patient_code} - {self.get_echo_type_display()} Echocardiogram on {self.date_of_echo.strftime('%Y-%m-%d') if self.date_of_echo else 'Unknown Date'}"
 
 
 class PciComplication(models.Model):
-    procedure = models.OneToOneField(PciProcedure, on_delete=models.CASCADE, related_name='complication')
+    patient = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name='complications')
     developed_complications = models.BooleanField(default=False)
 
     cin_requiring_dialysis = models.BooleanField(default=False)
@@ -329,7 +347,7 @@ class PciComplication(models.Model):
     other_complications = models.TextField(blank=True)
 
     def __str__(self):
-        return f"PCI Complications for Procedure #{self.procedure_id}"
+        return f"{self.patient.patient_code} - PCI Complication"
 
 
 class PatientOutcome(models.Model):
@@ -351,4 +369,4 @@ class PatientOutcome(models.Model):
     ccod = models.CharField(max_length=255, blank=True)  # Contributory Cause of Death
 
     def __str__(self):
-        return f"Outcome for Patient #{self.patient.patient_code}"
+        return f"{self.patient.patient_code} - Patient Outcome"

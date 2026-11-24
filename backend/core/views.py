@@ -13,7 +13,8 @@ from rest_framework.response import Response
 from .models import (
     Finding, Patient, PciProcedure, Cardiologist, StemiEpisode,
     PriorMacce, ComorbidityType, PatientComorbidity, SmokingHistory,
-    AlcoholHistory, EcgResult, LabResult, TroponinSerial,
+    AlcoholHistory, EcgResult, ntProBNPResults, TroponinResults, CreatinineResults, EgfrResults,
+    LipidProfileResults,
     Echocardiogram, PciComplication, PatientOutcome
 )
 from .serializers import (
@@ -21,7 +22,8 @@ from .serializers import (
     CardiologistSerializer, StemiEpisodeSerializer, PriorMacceSerializer,
     ComorbidityTypeSerializer, PatientComorbiditySerializer,
     SmokingHistorySerializer, AlcoholHistorySerializer, EcgResultSerializer,
-    LabResultSerializer, TroponinSerialSerializer, EchocardiogramSerializer,
+    NtProBNPResultsSerializer, TroponinResultsSerializer, CreatinineResultsSerializer, EgfrResultsSerializer,
+    LipidProfileResultsSerializer, EchocardiogramSerializer,
     PciComplicationSerializer, PatientOutcomeSerializer
 )
 
@@ -137,7 +139,7 @@ def _one_to_one_columns(attr, model):
 class PatientViewSet(viewsets.ModelViewSet):
     queryset = Patient.objects.all().prefetch_related(
         "episodes", "procedures", "comorbidities", "prior_macce_records",
-        "ecg_results", "lab_results", "echocardiograms", "outcomes"
+        "ecg_results", "nt_pro_bnp_results", "troponin_results", "creatinine_results", "egfr_results", "lipid_profile_results", "echocardiograms", "outcomes"
     ).select_related("smoking_history", "alcohol_history")
     serializer_class = PatientSerializer
 
@@ -164,7 +166,7 @@ class PatientViewSet(viewsets.ModelViewSet):
         _add_sheet(
             wb, "Patients",
             scoped(Patient.objects.select_related("smoking_history", "alcohol_history").order_by("patient_code"), "pk"),
-            _fields(Patient, skip=("patient_code", "initials", "first_name", "last_name", "date_of_birth")),
+            _fields(Patient, skip=("patient_code", "initials")),
             lambda obj: obj,
             extra=[("BMI", lambda obj: obj.bmi)]
             + _one_to_one_columns("smoking_history", SmokingHistory)
@@ -192,18 +194,24 @@ class PatientViewSet(viewsets.ModelViewSet):
             _fields(EcgResult), by_patient,
         )
         _add_sheet(
-            wb, "Labs", scoped(LabResult.objects.select_related("patient").order_by(*order), "patient_id"),
-            _fields(LabResult), by_patient,
+            wb, "NT-proBNP", scoped(ntProBNPResults.objects.select_related("patient").order_by(*order), "patient_id"),
+            _fields(ntProBNPResults), by_patient,
         )
         _add_sheet(
-            wb, "Troponin",
-            scoped(
-                TroponinSerial.objects.select_related("lab_result__patient")
-                .order_by("lab_result__patient__patient_code", "timestamp"),
-                "lab_result__patient_id",
-            ),
-            _fields(TroponinSerial), lambda obj: obj.lab_result.patient,
-            lead=[("Lab result date and time", lambda obj: obj.lab_result.result_datetime)],
+            wb, "Troponin", scoped(TroponinResults.objects.select_related("patient").order_by(*order), "patient_id"),
+            _fields(TroponinResults), by_patient,
+        )
+        _add_sheet(
+            wb, "Creatinine", scoped(CreatinineResults.objects.select_related("patient").order_by(*order), "patient_id"),
+            _fields(CreatinineResults), by_patient,
+        )
+        _add_sheet(
+            wb, "eGFR", scoped(EgfrResults.objects.select_related("patient").order_by(*order), "patient_id"),
+            _fields(EgfrResults), by_patient,
+        )
+        _add_sheet(
+            wb, "Lipid Profile", scoped(LipidProfileResults.objects.select_related("patient").order_by(*order), "patient_id"),
+            _fields(LipidProfileResults), by_patient,
         )
         _add_sheet(
             wb, "Echo", scoped(Echocardiogram.objects.select_related("patient").order_by(*order), "patient_id"),
@@ -279,15 +287,29 @@ class EcgResultViewSet(viewsets.ModelViewSet):
     queryset = EcgResult.objects.all()
     serializer_class = EcgResultSerializer
 
+class NtProBNPResultsViewSet(viewsets.ModelViewSet):
+    queryset = ntProBNPResults.objects.all()
+    serializer_class = NtProBNPResultsSerializer
 
-class LabResultViewSet(viewsets.ModelViewSet):
-    queryset = LabResult.objects.all().prefetch_related("troponins")
-    serializer_class = LabResultSerializer
+
+class TroponinResultsViewSet(viewsets.ModelViewSet):
+    queryset = TroponinResults.objects.all()
+    serializer_class = TroponinResultsSerializer
 
 
-class TroponinSerialViewSet(viewsets.ModelViewSet):
-    queryset = TroponinSerial.objects.all()
-    serializer_class = TroponinSerialSerializer
+class CreatinineResultsViewSet(viewsets.ModelViewSet):
+    queryset = CreatinineResults.objects.all()
+    serializer_class = CreatinineResultsSerializer
+
+
+class EgfrResultsViewSet(viewsets.ModelViewSet):
+    queryset = EgfrResults.objects.all()
+    serializer_class = EgfrResultsSerializer
+
+
+class LipidProfileResultsViewSet(viewsets.ModelViewSet):
+    queryset = LipidProfileResults.objects.all()
+    serializer_class = LipidProfileResultsSerializer
 
 
 class EchocardiogramViewSet(viewsets.ModelViewSet):

@@ -9,11 +9,12 @@ export interface Card {
   title: string;
   hint?: string;
   fields: Field[];
-  extra?: "derived" | "comorbidities" | "troponins";
+  extra?: "derived" | "comorbidities";
 }
 
 export const TRIBOOL: Options = [["", "Not recorded"], ["true", "Yes"], ["false", "No"]];
 const KILLIP: Options = [["", "Not recorded"], ["I", "Class I"], ["II", "Class II"], ["III", "Class III"], ["IV", "Class IV"]];
+const FUNCTIONAL_CLASS: Options = [["", "Not recorded"], ["I", "Class I"], ["II", "Class II"], ["III", "Class III"], ["IV", "Class IV"]];
 const SEX: Options = [["", "Not specified"], ["M", "Male"], ["F", "Female"]];
 const SMOKING: Options = [["", "Not recorded"], ["Current Smoker", "Current smoker"], ["Past Smoker", "Past smoker"], ["Never Smoked", "Never smoked"]];
 const ALCOHOL: Options = [["", "Not recorded"], ["Current Drinker", "Current drinker"], ["Past Drinker", "Past drinker"], ["Never Drank", "Never drank"]];
@@ -37,6 +38,7 @@ export const COMORBIDITIES: { name: string; specify: boolean }[] = [
   { name: "Gout", specify: false },
   { name: "Pre-existing cardiac disease", specify: true },
   { name: "Kidney disease", specify: true },
+  { name: "Concomitant Non TB Infection", specify: true },
   { name: "Other comorbidities", specify: true },
 ];
 
@@ -56,7 +58,7 @@ export const CARDS: Card[] = [
     f("episode.stemi_wall_involvement", "STEMI wall involvement"),
     f("episode.killip_class", "Killip class", "select", KILLIP),
     f("episode.grace_score", "GRACE score", "int"),
-    f("episode.heart_failure_functional_class_pre_index_stemi", "Heart failure functional class before index STEMI"),
+    f("episode.heart_failure_functional_class_pre_index_stemi", "Heart failure functional class before index STEMI", "select", FUNCTIONAL_CLASS),
     f("episode.active_chest_pain_at_pci", "Active chest pain at time of PCI", "tribool"),
     f("episode.concomitant_nontb_infection", "Concomitant non-TB infection (specify)"),
   ] },
@@ -85,24 +87,7 @@ export const CARDS: Card[] = [
     f("ecg.qta_ms", "QTa (ms)", "int"),
     f("ecg.qrs_ms", "QRS (ms)", "int"),
     f("ecg.interpretation", "Interpretation", "textarea"),
-  ] },
-  { id: "labs", title: "Laboratory results", extra: "troponins",
-    hint: "One result date and time applies to everything in this section.", fields: [
-    f("lab_result.result_datetime", "Result date and time", "datetime"),
-    f("lab_result.nt_probnp_pg_ml", "NT-proBNP (pg/mL)", "dec"),
-    f("lab_result.creatinine_mg_dl", "Creatinine (mg/dL)", "dec"),
-    f("lab_result.egfr", "eGFR", "dec"),
-    f("lab_result.total_cholesterol_mg_dl", "Total cholesterol (mg/dL)", "dec"),
-    f("lab_result.total_cholesterol_mmol_l", "Total cholesterol (mmol/L)", "dec"),
-    f("lab_result.triglycerides_mg_dl", "Triglycerides (mg/dL)", "dec"),
-    f("lab_result.triglycerides_mmol_l", "Triglycerides (mmol/L)", "dec"),
-    f("lab_result.ldl_mg_dl", "LDL (mg/dL)", "dec"),
-    f("lab_result.ldl_mmol_l", "LDL (mmol/L)", "dec"),
-    f("lab_result.vldl_mg_dl", "VLDL (mg/dL)", "dec"),
-    f("lab_result.vldl_mmol_l", "VLDL (mmol/L)", "dec"),
-    f("lab_result.hdl_mg_dl", "HDL (mg/dL)", "dec"),
-    f("lab_result.hdl_mmol_l", "HDL (mmol/L)", "dec"),
-  ] },
+  ] }, /* add lab tests - ntpro, troponin, crea, efgr, and lipid - yung case niya parang yung troponin sa previous na mag add new row para hindi one date lang lahat */ 
   { id: "echo-initial", title: "2D echocardiography: initial", fields: echoFields("echo_initial") },
   { id: "echo-follow-up", title: "2D echocardiography: follow-up", hint: "Leave blank if there was no follow-up echo.", fields: echoFields("echo_follow_up") },
   { id: "procedure", title: "Interventional procedure", hint: "If the procedure date is left blank, the date of PCI above is used.", fields: [
@@ -159,23 +144,30 @@ const SECTION_TITLES: Record<string, string> = {
 const REQUIRED: Record<string, { key: string; label: string }> = {
   smoking: { key: "smoking.smoking", label: "Smoking status" },
   alcohol: { key: "alcohol.alcohol_intake", label: "Alcohol intake status" },
-  lab_result: { key: "lab_result.result_datetime", label: "Result date and time" },
   procedure: { key: "procedure.performed_at", label: "Procedure date and time" },
 };
 
 const sectionOf = (key: string) => key.split(".")[0];
 const nameOf = (key: string) => key.split(".")[1];
 
+export interface NtProBNPRow { timestamp: string; value: string; }
 export interface TroponinRow { timestamp: string; value: string; fold: string }
+export interface CreatinineRow { timestamp: string; value: string; }
+export interface EgfrRow { timestamp: string; value: string; }
+export interface LipidRow { timestamp: string; tcmg: string; tcmm: string; trmg: string; trmm: string; ldlmg: string; ldlmm: string; vldlmg: string; vldlmm: string; hdlmg: string; hdlmm: string; }
+
 export interface FormState {
   values: Record<string, string>;
   comorbid: Record<string, { on: boolean; details: string }>;
   extraComorbid: { name: string; details: string | null }[];
-  troponins: TroponinRow[];
   existed: string[];
 }
 
+export const blankNtproBNP = (): NtProBNPRow => ({ timestamp: "", value: "" });
 export const blankTroponin = (): TroponinRow => ({ timestamp: "", value: "", fold: "" });
+export const blankCreatinine = (): CreatinineRow => ({ timestamp: "", value: "" });
+export const blankEgfr = (): EgfrRow => ({ timestamp: "", value: "" });
+export const blankLipid = (): LipidRow => ({ timestamp: "", tcmg: "", tcmm: "", trmg: "", trmm: "", ldlmg: "", ldlmm: "", vldlmg: "", vldlmm: "", hdlmg: "", hdlmm: "" });
 
 // ---- conversion helpers -------------------------------------------------------------------
 
@@ -229,7 +221,6 @@ function sourceFor(record: PatientRecord, section: string): PatientRow | undefin
     case "alcohol": return record.alcohol_history;
     case "prior_macce": return first(record.prior_macce_records);
     case "ecg": return first(record.ecg_results);
-    case "lab_result": return first(record.lab_results);
     case "echo_initial": return first(record.echocardiograms.filter((e) => e.echo_type === "INITIAL"));
     case "echo_follow_up": return first(record.echocardiograms.filter((e) => e.echo_type === "FOLLOW_UP"));
     case "procedure": return first(record.procedures);

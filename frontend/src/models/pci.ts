@@ -1,3 +1,5 @@
+import { CreatinineRow, EgfrRow, LipidRow, NtProBNPRow, TroponinRow } from "../components/forms/patientDataSchema";
+
 export interface Patient {
   id: number;
   initials: string;
@@ -43,7 +45,11 @@ export interface PatientRecord extends Patient {
   alcohol_history?: PatientRow;
   prior_macce_records: PatientRow[];
   ecg_results: PatientRow[];
-  lab_results: (PatientRow & { troponins?: PatientRow[] })[];
+  ntprobnp_results: NtProBNPRow[];
+  troponin_results: TroponinRow[];
+  creatinine_results: CreatinineRow[];
+  egfr_results: EgfrRow[];
+  lipid_profile_results: LipidRow[];
   echocardiograms: PatientRow[];
   outcomes: PatientRow[];
 }
