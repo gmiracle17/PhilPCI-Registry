@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { Brand } from "../common/Brand";
 import coronaryImage from "../../../coronary-map.jpg";
 import type { NewPatient, Patient } from "../../models/pci";
 
@@ -9,14 +10,16 @@ interface Props {
   onCreate(data: NewPatient): Promise<void>;
   onOpenPatient(patient: Patient): void;
   onHome(): void;
+  onDirtyChange?(dirty: boolean): void;
 }
 
-export function LandingPage({ patients, saving, error, onCreate, onOpenPatient, onHome }: Props) {
+export function LandingPage({ patients, saving, error, onCreate, onOpenPatient, onHome, onDirtyChange }: Props) {
   const [initials, setInitials] = useState("");
   const [patientCode, setPatientCode] = useState("");
   const [age, setAge] = useState("");
   const [weight, setWeight] = useState("");
   const [sex, setSex] = useState<NewPatient["sex"]>("");
+  useEffect(() => { onDirtyChange?.(!!(initials || patientCode || age || weight || sex)); }, [initials, patientCode, age, weight, sex, onDirtyChange]);
   const [validation, setValidation] = useState("");
 
   const submit = (event: FormEvent) => {
@@ -31,7 +34,7 @@ export function LandingPage({ patients, saving, error, onCreate, onOpenPatient, 
   };
 
   return <main className="landing-page">
-    <header className="landing-header"><span className="landing-brand">PhilPCI-Registry</span><div className="landing-header-actions"><span className="landing-header-context">Patient intake</span><button type="button" onClick={onHome}>Home</button></div></header>
+    <header className="landing-header"><Brand/><div className="landing-header-actions"><span className="landing-header-context">Patient intake</span><button type="button" disabled={saving} onClick={onHome}>Home</button></div></header>
     <div className="landing-content">
       <section className="landing-overview" aria-labelledby="landing-title">
         <span className="landing-section-label">New case</span>
@@ -45,14 +48,14 @@ export function LandingPage({ patients, saving, error, onCreate, onOpenPatient, 
           <span className="landing-section-label">Patient information</span>
           <h2 id="patient-form-title">New patient record</h2>
           <p className="landing-description">Required fields are marked with an asterisk.</p>
-          <form className="patient-form" onSubmit={submit}>
+          <form className="patient-form" onSubmit={submit}><fieldset className="patient-intake-fields" disabled={saving}>
             <label>Patient code *<input value={patientCode} maxLength={30} onChange={(event) => setPatientCode(event.target.value)} placeholder="Enter patient code" autoComplete="off"/></label>
             <label>Initials *<input value={initials} maxLength={10} onChange={(event) => setInitials(event.target.value)} placeholder="e.g. JDS" autoComplete="off"/></label>
             <div className="patient-form-row"><label>Age<input type="number" min="0" max="120" value={age} onChange={(event) => setAge(event.target.value)} placeholder="Optional"/></label><label>Weight (kg)<input type="number" min="0.1" max="500" step="0.1" value={weight} onChange={(event) => setWeight(event.target.value)} placeholder="Optional"/></label></div>
             <label>Sex<select value={sex} onChange={(event) => setSex(event.target.value as NewPatient["sex"])}><option value="">Not specified</option><option value="M">Male</option><option value="F">Female</option></select></label>
             {(validation || error) && <p className="patient-form-error" role="alert">{validation || error}</p>}
             <button className="landing-primary" type="submit" disabled={saving}>{saving ? "Saving patient…" : "Save patient and open map"} <span aria-hidden="true">→</span></button>
-          </form>
+          </fieldset></form>
           <div className="landing-mode"><span className="landing-mode-dot" aria-hidden="true"/><span><strong>Local workspace</strong><small>Account sign-in is not connected yet</small></span></div>
         </div>
       </section>

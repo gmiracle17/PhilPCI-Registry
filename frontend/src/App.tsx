@@ -1,4 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { Brand } from "./components/common/Brand";
+import { UnsavedChangesDialog } from "./components/common/UnsavedChangesDialog";
 import { CoronaryMap } from "./components/coronary/CoronaryMap";
 import type { ScreenPoint } from "./components/coronary/CoronarySegment";
 import { FindingPopover } from "./components/forms/FindingPopover";
@@ -37,6 +39,10 @@ function ProcedureStatus({ count, interventions }: { count: number; intervention
 }
 
 export function App() {
+  const [dirty, setDirty] = useState(false);
+  const [formSaving, setFormSaving] = useState(false);
+  const [savedAt, setSavedAt] = useState<Date | null>(null);
+  const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [view, setView] = useState<View>("home");
   const [patients, setPatients] = useState<Patient[]>([]);
@@ -55,17 +61,25 @@ export function App() {
   const marked = useMemo(() => new Set(findings.map((item) => item.segmentId)), [findings]);
   const filteredFindings = findings.filter((item) => {
     const segment = getSegment(item.segmentId);
-    return (artery === "all" || segment?.arteryGroup === artery) && (segment?.name.toLowerCase().includes(query.toLowerCase()) ?? false);
+    return (artery === "all" || segment?.arteryGroup === artery) && (segment?.name.toLowerCase().includes(query.trim().toLowerCase()) ?? false);
   });
 
-  const navigate = (next: View) => { setSelection(null); setView(next); };
-  const choosePatient = (patient: Patient) => {
-    setActivePatient(patient); setRecordPatient(patient); setSelection(null);
+  const busy = status === "saving" || formSaving || patientSaving;
+  const requestAction = useCallback((action: () => void) => {
+    if (busy) return;
+    if (dirty) setPendingAction(() => action); else action();
+  }, [busy, dirty]);
+  const navigate = (next: View) => requestAction(() => { setSelection(null); setDirty(false); setView(next); });
+  const selectPatient = (patient: Patient) => {
+    setActivePatient(patient); setRecordPatient(patient); setSelection(null); setDirty(false); setSavedAt(null);
     setQuery(""); setArtery("all"); setExportNote(null);
-    if (view === "home") setView("findings");
   };
-  const openFindings = (patient: Patient) => { choosePatient(patient); setView("findings"); };
-  const openPatient = (patient: Patient) => { choosePatient(patient); setView("records"); };
+  const choosePatient = (patient: Patient) => {
+    if (patient.id === activePatient?.id) return;
+    requestAction(() => { selectPatient(patient); if (view === "home") setView("findings"); });
+  };
+  const openFindings = (patient: Patient) => requestAction(() => { if (patient.id !== activePatient?.id) selectPatient(patient); setSelection(null); setDirty(false); setView("findings"); });
+  const openPatient = (patient: Patient) => requestAction(() => { selectPatient(patient); setView("records"); });
   const visiblePatients = patients.filter((patient) => matchesPatient(patient, patientQuery));
   const exportExcel = async (patient?: Patient) => {
     setExporting(true);
@@ -85,16 +99,16 @@ export function App() {
     try {
       const patient = await patientRepository.create(data);
       setPatients((current) => [...current, patient]);
-      setActivePatient(patient); setRecordPatient(patient); setView("workspace");
+      setDirty(false); setActivePatient(patient); setRecordPatient(patient); setView("workspace");
     } catch (cause) {
       setPatientError(cause instanceof Error ? cause.message : "Unable to save patient. Please try again.");
     } finally { setPatientSaving(false); }
   };
-  const select = (id: number, anchor: ScreenPoint) => setSelection((current) => current?.id === id ? null : { id, anchor });
-  const edit = (id: number) => {
+  const select = (id: number, anchor: ScreenPoint) => requestAction(() => { setDirty(false); setSelection((current) => current?.id === id ? null : { id, anchor }); });
+  const edit = (id: number) => requestAction(() => {
     setView("workspace");
     setSelection({ id, anchor: { x: window.innerWidth / 2, y: window.innerHeight / 2 }, fromSummary: true });
-  };
+  });
 
   useLayoutEffect(() => {
     if (view !== "workspace" || !selection?.fromSummary) return;
@@ -108,27 +122,38 @@ export function App() {
   }, [view, selection]);
 
   useEffect(() => {
-    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setSelection(null); };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" && !pendingAction && !busy) { event.preventDefault(); document.querySelector<HTMLInputElement>(".header-actions input[role=combobox]")?.focus(); }
+      if (event.key === "Escape" && selection && !pendingAction) requestAction(() => { setSelection(null); setDirty(false); }); };
     document.addEventListener("keydown", closeOnEscape);
     return () => document.removeEventListener("keydown", closeOnEscape);
-  }, []);
+  }, [selection, pendingAction, requestAction, busy]);
+
+  useEffect(() => {
+    const protectDraft = (event: BeforeUnloadEvent) => { if (dirty || busy) { event.preventDefault(); event.returnValue = ""; } };
+    window.addEventListener("beforeunload", protectDraft);
+    return () => window.removeEventListener("beforeunload", protectDraft);
+  }, [dirty, busy]);
 
   useEffect(() => {
     void patientRepository.list().then(setPatients).catch(() => setPatientError("Unable to load patient records."));
   }, []);
 
-  if (view === "intake") return <LandingPage
+  const unsavedDialog = pendingAction && <UnsavedChangesDialog onStay={() => setPendingAction(null)} onDiscard={() => { setDirty(false); setPendingAction(null); pendingAction(); }}/>;
+
+  if (view === "intake") return <><LandingPage
     patients={patients}
     saving={patientSaving}
     error={patientError}
     onCreate={createPatient}
     onOpenPatient={openPatient}
     onHome={() => navigate("home")}
-  />;
+    onDirtyChange={setDirty}
+  />{unsavedDialog}</>;
 
   return <div className="app-shell">
     <aside className="sidebar">
-      <div className="wordmark">PhilPCI-Registry</div>
+      <div className="wordmark"><Brand/></div><div className="woven-band" aria-hidden="true"/>
       <nav className="side-nav" aria-label="Main navigation">
         {(["home", "records", "workspace", "findings"] as const).map((item) => <button key={item} className={view === item || (item === "records" && view === "dataform") ? "active" : ""} aria-current={view === item || (item === "records" && view === "dataform") ? "page" : undefined} onClick={() => navigate(item)}>
           <SidebarIcon name={item}/><span>{item === "home" ? "Dashboard" : item === "workspace" ? "Coronary map" : item === "records" ? "Patient records" : "Findings & summary"}</span>
@@ -138,8 +163,9 @@ export function App() {
     </aside>
     <div className="app-main">
       <header className="app-header"><div className="breadcrumb">PhilPCI-Registry <span>/</span> <strong>{view === "home" ? "Dashboard" : view === "workspace" ? "Coronary map" : view === "records" ? "Patient records" : view === "findings" ? "Findings & summary" : "Data collection form"}</strong></div>
-        <div className="header-actions"><PatientSearch patients={patients} selected={activePatient} onSelect={choosePatient} disabled={status === "saving"}/><button className="header-home" onClick={() => navigate("intake")}>Add patient</button></div>
+        <div className="header-actions"><PatientSearch patients={patients} selected={activePatient} onSelect={choosePatient} shortcut disabled={busy}/><button className="header-home" disabled={busy} onClick={() => navigate("intake")}>Add patient</button></div>
       </header>
+      {activePatient && <div className="patient-ribbon" role="region" aria-label="Current patient"><div className="ribbon-identity"><span className="patient-avatar" aria-hidden="true">{activePatient.initials.slice(0, 2)}</span><div><span>Current patient</span><strong>{activePatient.patient_code}<small>{activePatient.initials} · {activePatient.age == null ? "Age not recorded" : `${activePatient.age} years`}</small></strong></div></div><span className={`save-state ${dirty ? "is-dirty" : ""}`} role="status"><i aria-hidden="true"/>{busy ? "Saving…" : dirty ? "Unsaved changes" : savedAt ? `Saved at ${savedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "No unsaved changes"}</span></div>}
       <main className="workspace">
         {error && <div className="alert" role="alert">{error}</div>}
         {view === "home" && <HomePage repository={repository} patients={patients} activePatient={activePatient} error={patientError} onAddPatient={() => navigate("intake")} onPatientRecords={() => navigate("records")} onOpenPatient={openFindings} onContinue={() => navigate("findings")}/>}
@@ -149,7 +175,7 @@ export function App() {
           <div className="workspace-grid">
             <section className="map-panel" aria-label="Coronary anatomy">
               <CoronaryMap selectedId={selection?.id ?? null} findingSegmentIds={marked} onSelect={select}/>
-              {selected && selection && <FindingPopover key={selected.id} segment={selected} anchor={selection.anchor} finding={finding} saving={status === "saving"} onClose={() => setSelection(null)} onSave={(draft: FindingDraft) => save({ ...draft, patientId: activePatient?.id }, finding)} onDelete={finding ? () => remove(finding.id) : undefined}/>}
+              {selected && selection && <FindingPopover key={selected.id} segment={selected} anchor={selection.anchor} finding={finding} saving={status === "saving"} onDirtyChange={setDirty} onClose={() => requestAction(() => { setSelection(null); setDirty(false); })} onSave={async (draft: FindingDraft) => { if (await save({ ...draft, patientId: activePatient.id }, finding)) { setDirty(false); setSavedAt(new Date()); } }} onDelete={finding ? async () => { if (await remove(finding.id)) { setDirty(false); setSavedAt(new Date()); setSelection(null); } } : undefined}/>}
             </section>
             <aside className="context-panel"><div className="active-patient-card"><span>Active patient</span><h2>{activePatient?.patient_code}</h2><dl><div><dt>Initials</dt><dd>{activePatient?.initials}</dd></div><div><dt>Age</dt><dd>{activePatient?.age ?? "Not specified"}</dd></div><div><dt>Weight</dt><dd>{activePatient?.weightKg ? `${activePatient.weightKg} kg` : "Not specified"}</dd></div><div><dt>Sex</dt><dd>{activePatient?.sex === "M" ? "Male" : activePatient?.sex === "F" ? "Female" : "Not specified"}</dd></div></dl><button onClick={() => { if (activePatient) openPatient(activePatient); }}>View patient record</button></div><h2>Current procedure</h2><ProcedureStatus count={new Set(findings.map((item) => item.segmentId)).size} interventions={findings.filter((item) => item.intervention.performed).length}/><div className="recent-findings"><h3>Recent findings</h3>
               {findings.length === 0 ? <p className="empty-recent">No findings recorded yet. Select a vessel on the map to begin.</p> : findings.slice(-3).reverse().map((item) => <button key={item.id} onClick={() => edit(item.segmentId)}><span className="recent-dot"/><span><strong>{getSegment(item.segmentId)?.name}</strong><small>Type {item.lesionType} · {item.stenosisPercent}%</small></span><span className="recent-arrow" aria-hidden="true">›</span></button>)}
@@ -171,18 +197,22 @@ export function App() {
         </>}
         {view === "dataform" && activePatient && <PatientDataForm
           patient={activePatient}
+          onDirtyChange={setDirty}
+          onSavingChange={setFormSaving}
           onBack={() => navigate("records")}
           onSaved={(updated) => {
+            setDirty(false); setSavedAt(new Date());
             setPatients((current) => current.map((item) => item.id === updated.id ? updated : item));
             setActivePatient(updated);
             setRecordPatient(updated);
           }}
         />}
         {view === "findings" && <FindingsPage patients={patients} patient={activePatient} findings={findings}
-          loading={status === "loading"} loadFailed={status === "error"} onRetry={() => void refresh()} saving={status === "saving"} query={query} artery={artery} filteredFindings={filteredFindings}
+          loading={status === "loading"} loadFailed={status === "error"} onRetry={() => void refresh()} saving={busy} query={query} artery={artery} filteredFindings={filteredFindings}
           onSelectPatient={choosePatient} onQuery={setQuery} onArtery={setArtery} onEdit={edit}
           onMap={() => navigate("workspace")} onAddPatient={() => navigate("intake")}/>}
       </main>
     </div>
+    {unsavedDialog}
   </div>;
 }

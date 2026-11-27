@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { Patient } from "../../models/pci";
 import { matchesPatient } from "../../utils/patients";
 
@@ -8,10 +8,12 @@ interface Props {
   onSelect(patient: Patient): void;
   label?: string;
   disabled?: boolean;
+  shortcut?: boolean;
 }
 
-export function PatientSearch({ patients, selected, onSelect, label = "Search patients", disabled = false }: Props) {
+export function PatientSearch({ patients, selected, onSelect, label = "Search patients", disabled = false, shortcut = false }: Props) {
   const id = useId();
+  const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [highlighted, setHighlighted] = useState(0);
@@ -22,7 +24,7 @@ export function PatientSearch({ patients, selected, onSelect, label = "Search pa
     <label htmlFor={id} className="sr-only">{label}</label>
     <div className="patient-search-field">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
-      <input id={id} role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={`${id}-results`}
+      <input ref={input} id={id} aria-keyshortcuts={shortcut ? "Control+k Meta+k" : undefined} role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={`${id}-results`}
         aria-activedescendant={open && results[highlighted] ? `${id}-${results[highlighted].id}` : undefined}
         autoComplete="off" placeholder="Search patient code or initials" value={query} disabled={disabled}
         onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
@@ -34,7 +36,7 @@ export function PatientSearch({ patients, selected, onSelect, label = "Search pa
             setHighlighted((current) => event.key === "ArrowDown" ? (open ? Math.max(0, Math.min(current + 1, results.length - 1)) : 0) : Math.max(0, current - 1));
           } else if (event.key === "Enter" && open && results[highlighted]) { event.preventDefault(); choose(results[highlighted]); }
         }}/>
-      <span className="search-key" aria-hidden="true">⌕</span>
+      {query ? <button type="button" className="clear-patient-search" aria-label="Clear patient search" onMouseDown={(event) => event.preventDefault()} onClick={() => { setQuery(""); setHighlighted(0); setOpen(true); input.current?.focus(); }}>×</button> : shortcut && <kbd className="search-key" aria-hidden="true">Ctrl K</kbd>}
     </div>
     {open && <div className="patient-search-menu">
       <div className="search-menu-label">{query ? `${matches.length} matching patient${matches.length === 1 ? "" : "s"}` : "Switch patient"}</div>

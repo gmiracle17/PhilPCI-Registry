@@ -10,11 +10,12 @@ interface Props {
   finding?: CoronaryFinding;
   saving: boolean;
   onClose(): void;
+  onDirtyChange?(dirty: boolean): void;
   onSave(draft: FindingDraft): Promise<void>;
   onDelete?(): Promise<void>;
 }
 
-export function FindingPopover({ segment, anchor, finding, saving, onClose, onSave, onDelete }: Props) {
+export function FindingPopover({ segment, anchor, finding, saving, onClose, onSave, onDelete, onDirtyChange }: Props) {
   const popoverRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
 
@@ -59,6 +60,6 @@ export function FindingPopover({ segment, anchor, finding, saving, onClose, onSa
       <div><span>{finding ? "Saved finding" : "New finding"}</span><strong>{segment.name}</strong></div>
       <button type="button" className="popover-close" aria-label="Close findings" onClick={onClose}>×</button>
     </div>
-    <FindingForm segment={segment} finding={finding} saving={saving} onSave={onSave} onDelete={onDelete} />
+    <FindingForm segment={segment} finding={finding} saving={saving} onSave={onSave} onDelete={onDelete} onDirtyChange={onDirtyChange} />
   </div>;
 }

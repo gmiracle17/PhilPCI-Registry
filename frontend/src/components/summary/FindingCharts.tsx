@@ -1,15 +1,16 @@
 import { useId } from "react";
+import { CHART_COLORS } from "../../utils/chartColors";
 import "../../styles/finding-charts.css";
 import type { CoronaryFinding } from "../../models/finding";
 
 interface Slice { label: string; value: number; color: string }
-interface Props { findings: CoronaryFinding[]; totalSegments: number; title?: string; compact?: boolean; showEmpty?: boolean }
+interface Props { findings: CoronaryFinding[]; totalSegments: number; title?: string; compact?: boolean; showEmpty?: boolean; scope?: string }
 
-const BLUE = "#1f4a6e";
-const TEAL = "#3b8ea5";
-const AMBER = "#e0a030";
-const RUST = "#b4533c";
-const GREY = "#c9d3df";
+const BLUE = CHART_COLORS.navy;
+const TEAL = CHART_COLORS.teal;
+const AMBER = CHART_COLORS.gold;
+const RUST = CHART_COLORS.terracotta;
+const GREY = CHART_COLORS.muted;
 
 type Category = [key: string, label: string, color: string];
 
@@ -67,12 +68,12 @@ function Pie({ title, slices }: { title: string; slices: Slice[] }) {
   </figure>;
 }
 
-export function FindingCharts({ findings, totalSegments, title = "Findings overview", compact = false, showEmpty = false }: Props) {
+export function FindingCharts({ findings, totalSegments, title = "Findings overview", compact = false, showEmpty = false, scope }: Props) {
   const titleId = useId();
   if (findings.length === 0 && !showEmpty) return null;
   const charts = buildCharts(findings, totalSegments);
   return <section className="content-card fc-card" aria-labelledby={titleId}>
-    <div className="card-heading"><div><h2 id={titleId}>{title}</h2><p className="section-description">{compact ? "Across all registered patients" : "All findings for the selected patient; segment filters apply to the table above."}</p></div></div>
+    <div className="card-heading"><div><h2 id={titleId}>{title}</h2><p className="section-description">{scope ?? (compact ? "Across all registered patients" : "All findings for the selected patient; segment filters apply to the table above.")}</p></div></div>
     <div className={`fc-grid${compact ? " fc-compact" : ""}`}>{(compact ? charts.slice(0, 3) : charts).map((chart) => <Pie key={chart.title} {...chart}/>)}</div>
   </section>;
 }

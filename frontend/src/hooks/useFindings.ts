@@ -21,7 +21,7 @@ export function useFindings(repository: FindingRepository, patientId?: number) {
     }
   }, [repository, patientId]);
   useEffect(() => { void refresh(); }, [refresh]);
-  const save = async (draft: FindingDraft, existing?: CoronaryFinding) => { setStatus("saving"); setError(null); try { const now = new Date().toISOString(); await repository.save({ ...draft, id: existing?.id ?? crypto.randomUUID(), createdAt: existing?.createdAt ?? now, updatedAt: now }); await refresh(); } catch { setStatus("error"); setError("Unable to save finding. Please try again."); } };
-  const remove = async (id: string) => { setStatus("saving"); setError(null); try { await repository.delete(id); await refresh(); } catch { setStatus("error"); setError("Unable to delete finding. Please try again."); } };
+  const save = async (draft: FindingDraft, existing?: CoronaryFinding) => { setStatus("saving"); setError(null); try { const now = new Date().toISOString(); await repository.save({ ...draft, id: existing?.id ?? crypto.randomUUID(), createdAt: existing?.createdAt ?? now, updatedAt: now }); await refresh(); return true; } catch { setStatus("error"); setError("Unable to save finding. Please try again."); return false; } };
+  const remove = async (id: string) => { setStatus("saving"); setError(null); try { await repository.delete(id); await refresh(); return true; } catch { setStatus("error"); setError("Unable to delete finding. Please try again."); return false; } };
   return useMemo(() => ({ findings: loadedPatientId === patientId ? findings : [], status: patientId !== undefined && loadedPatientId !== patientId && status !== "error" ? "loading" as const : status, error, save, remove, refresh }), [findings, loadedPatientId, patientId, status, error, refresh]);
 }

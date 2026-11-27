@@ -38,6 +38,7 @@ describe("home, patient intake, and coronary workflow", () => {
     await user.click(screen.getByLabelText("Yes"));
     expect(screen.getByLabelText("Device diameter (mm)")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Close findings" }));
+    await user.click(screen.getByRole("button", { name: "Discard changes" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Add patient" }));
     expect(screen.getByRole("heading", { name: "Add new patient" })).toBeInTheDocument();
@@ -191,4 +192,84 @@ describe("dashboard and direct patient selection", () => {
     expect(search).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByText("Second patient only")).toBeInTheDocument();
   });
+});
+
+describe("draft protection and documentation periods", () => {
+  it("keeps edits when navigation is cancelled and discards only after confirmation", async () => {
+    seedRegistry();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.type(screen.getByRole("combobox", { name: "Search patients" }), "P-101");
+    await user.keyboard("{Enter}");
+    await user.click(await screen.findByRole("button", { name: "Edit" }));
+    await user.clear(screen.getByLabelText("Lesion length (mm)"));
+    await user.type(screen.getByLabelText("Lesion length (mm)"), "25");
+    await user.click(screen.getByRole("button", { name: "Dashboard" }));
+    expect(screen.getByRole("alertdialog", { name: "You have unsaved changes" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Keep editing" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(screen.getByLabelText("Lesion length (mm)")).toHaveValue(25);
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    await user.type(screen.getByRole("combobox", { name: "Search patients" }), "P-202");
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(screen.getByRole("region", { name: "Current patient" })).toHaveTextContent("P-202");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const stored = JSON.parse(localStorage.getItem("philpci.findings.v1")!);
+    expect(stored.find((item: { id: string }) => item.id === "one").lesionLengthMm).toBe(18);
+  });
+
+  it("protects a partially entered patient intake", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: "Add new patient" }));
+    await user.type(screen.getByLabelText("Patient code *"), "DRAFT-01");
+    await user.click(screen.getByRole("button", { name: "Home" }));
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.getByLabelText("Patient code *")).toHaveValue("DRAFT-01");
+    await user.click(screen.getByRole("button", { name: "Home" }));
+    await user.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(screen.getByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
+  });
+
+  it("applies a custom recording-date range to charts without changing the patient total", async () => {
+    seedRegistry();
+    const findings = JSON.parse(localStorage.getItem("philpci.findings.v1")!);
+    findings[0].createdAt = "2026-10-01T05:00:00Z";
+    localStorage.setItem("philpci.findings.v1", JSON.stringify(findings));
+    const user = userEvent.setup();
+    render(<App />);
+    await user.selectOptions(screen.getByRole("combobox", { name: "Period" }), "custom");
+    await user.type(screen.getByLabelText("From", { exact: true }), "2026-11-01");
+    await user.type(screen.getByLabelText("To", { exact: true }), "2026-11-30");
+    const totals = screen.getByRole("region", { name: "Registry totals" });
+    await waitFor(() => expect(within(totals).getByText("Coronary findings").nextElementSibling).toHaveTextContent("1"));
+    expect(within(totals).getByText("Patient records").nextElementSibling).toHaveTextContent("2");
+    expect(screen.getByRole("img", { name: /Intervention: Not performed 1/ })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /Findings by artery: Left main 0, LAD 1/ })).toBeInTheDocument();
+  });
+});
+
+it("opens patient search with Ctrl+K and resets findings filters", async () => {
+  seedRegistry();
+  const user = userEvent.setup();
+  render(<App />);
+  await user.keyboard("{Control>}k{/Control}");
+  const search = screen.getByRole("combobox", { name: "Search patients" });
+  expect(search).toHaveFocus();
+  await user.type(search, "no-match");
+  await user.click(screen.getByRole("button", { name: "Clear patient search" }));
+  expect(search).toHaveValue(""); expect(search).toHaveFocus();
+  await user.type(search, "P-101"); await user.keyboard("{Enter}");
+  expect(await screen.findByText("First patient only")).toBeInTheDocument();
+  await user.type(screen.getByRole("searchbox", { name: "Search segment" }), "missing");
+  expect(screen.getByRole("heading", { name: "No matching findings" })).toBeInTheDocument();
+  expect(screen.getByText("Showing 0 of 1 findings")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(screen.getByText("First patient only")).toBeInTheDocument();
+  expect(screen.getByRole("searchbox", { name: "Search segment" })).toHaveValue("");
 });
