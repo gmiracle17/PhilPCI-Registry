@@ -9,3 +9,12 @@
 .fc-legend strong { margin-left: auto; font-weight: 600; color: #14213d; }
 .fc-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
 .fc-empty { margin: 0; font-size: 13px; color: #5b6778; }
+.fc-grid.fc-compact { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 32px; }
+.fc-chart { padding: 10px 8px; }
+.fc-chart svg { width: 125px; height: 125px; }
+.fc-empty-ring { width: 120px; height: 120px; border: 19px solid #edf2f6; border-radius: 50%; }
+.fc-card .card-heading h2 { margin-bottom: 0; }
+.fc-legend { font-size: 11px; gap: 9px; }
+.fc-legend strong { white-space: nowrap; font-size: 11px; }
+@media(max-width:1000px) { .fc-grid.fc-compact { grid-template-columns: 1fr; } .fc-compact .fc-chart { grid-template-columns: 130px minmax(0,1fr); align-items: center; gap: 12px 28px; } .fc-compact figcaption { grid-column: 1 / -1; justify-self: start; } }
+@media(max-width:420px) { .fc-compact .fc-chart { grid-template-columns: 1fr; justify-items: center; } .fc-compact figcaption { justify-self: center; } }
