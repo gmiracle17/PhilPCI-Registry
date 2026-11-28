@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type FormEvent, type ReactNode } from "reac
 import "../../styles/patient-data-form.css";
 import type { Patient } from "../../models/pci";
 import { patientRepository } from "../../repositories/patientRepository";
+import { buildPatientFormHtml } from "./patientFormPdf";
 import {
   CARDS, COMORBIDITIES, LAB_SECTIONS, TRIBOOL, bmi, blankLabRow, buildPayload, describeError, elapsed, toFormState,
   type Field, type FormState, type LabRow, type LabSection,
@@ -58,6 +59,7 @@ export function PatientDataForm({ patient, onBack, onSaved, onDirtyChange, onSav
   const [saving, setSaving] = useState(false);
   useEffect(() => { onSavingChange?.(saving); }, [saving, onSavingChange]);
   const [message, setMessage] = useState<{ kind: "error" | "ok"; text: string } | null>(null);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -108,6 +110,22 @@ export function PatientDataForm({ patient, onBack, onSaved, onDirtyChange, onSav
       setMessage({ kind: "error", text: describeError(cause) });
     } finally {
       setSaving(false);
+    }
+  };
+
+  // Exports what is on screen right now (including unsaved edits), so the PDF matches the form.
+  const exportPdf = async () => {
+    if (!state) return;
+    setExportingPdf(true);
+    setMessage(null);
+    try {
+      const html = buildPatientFormHtml(patient, state);
+      const path = await patientRepository.exportPdf({ html, label: patient.patient_code });
+      if (path) setMessage({ kind: "ok", text: `PDF saved to ${path}` });
+    } catch (cause) {
+      setMessage({ kind: "error", text: describeError(cause) });
+    } finally {
+      setExportingPdf(false);
     }
   };
 
@@ -169,6 +187,7 @@ export function PatientDataForm({ patient, onBack, onSaved, onDirtyChange, onSav
     <div className="df-actions">
       <button type="button" className="table-action" disabled={saving} onClick={onBack}>← Patient records</button>
       <span className={`df-message ${message?.kind ?? ""}`} role={message?.kind === "error" ? "alert" : "status"}>{message?.text ?? (saving ? "Saving patient data…" : dirty ? "Unsaved changes" : "No unsaved changes")}</span>
+      <button type="button" className="table-action" disabled={saving || exportingPdf} onClick={() => void exportPdf()}>{exportingPdf ? "Exporting…" : "Export to PDF"}</button>
       <button type="submit" className="back-button" disabled={saving}>{saving ? "Saving…" : "Save patient data"}</button>
     </div>
   </form>;

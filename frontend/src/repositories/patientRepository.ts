@@ -55,6 +55,11 @@ export const patientRepository = {
     if (!window.philPCI) throw new Error("Excel export needs the desktop app and its backend.");
     return window.philPCI.exportExcel(options);
   },
+  /** Asks where to save, then writes the PDF. Resolves to the saved path, or null if cancelled. */
+  async exportPdf(options: { html: string; label?: string }): Promise<string | null> {
+    if (!window.philPCI) throw new Error("PDF export needs the desktop app.");
+    return window.philPCI.exportPdf(options);
+  },
   toPatient(record: PatientRecord): Patient {
     const { id, initials, patient_code, age, sex, weight_kg, height_cm } = record;
     return withWeight({ id, initials, patient_code, age, sex, weight_kg, height_cm });

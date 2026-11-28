@@ -26,6 +26,17 @@ it("shows an inline age error and prevents an invalid save", async () => {
   expect(age).toHaveFocus();
   expect(dirty).toHaveBeenLastCalledWith(true);
 });
+it("exports the on-screen form to PDF, including unsaved edits", async () => {
+  vi.spyOn(patientRepository, "getRecord").mockResolvedValue(record);
+  const exportPdf = vi.spyOn(patientRepository, "exportPdf").mockResolvedValue("C:\\out\\form.pdf");
+  const user = userEvent.setup();
+  render(<PatientDataForm patient={record} onBack={vi.fn()} onSaved={vi.fn()}/>);
+  const age = await screen.findByRole("spinbutton", { name: "Age" });
+  await user.clear(age); await user.type(age, "61");
+  await user.click(screen.getByRole("button", { name: "Export to PDF" }));
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("PDF saved to C:\\out\\form.pdf"));
+  expect(exportPdf).toHaveBeenCalledWith(expect.objectContaining({ label: "TEST-001", html: expect.stringContaining("61") }));
+});
 it("resets the draft state only after a successful save", async () => {
   vi.spyOn(patientRepository, "getRecord").mockResolvedValue(record);
   vi.spyOn(patientRepository, "saveIntake").mockRejectedValueOnce(new Error("Network unavailable")).mockResolvedValueOnce({ ...record, age: 56 });

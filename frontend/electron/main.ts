@@ -59,6 +59,39 @@ void app.whenReady().then(() => {
     await writeFile(filePath, file);
     return filePath;
   });
+  ipcMain.handle("export:pdf", async (event, options: { html: string; label?: string }) => {
+    if (typeof options?.html !== "string" || !options.html) throw new Error("Nothing to export.");
+    // Render in a hidden window with no preload and no scripts: the HTML is only ever laid out and printed.
+    const printer = new BrowserWindow({
+      show: false,
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false },
+    });
+    let pdf: Buffer;
+    try {
+      await printer.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(options.html)}`);
+      pdf = await printer.webContents.printToPDF({
+        pageSize: "A4",
+        printBackground: true,
+        displayHeaderFooter: true,
+        headerTemplate: "<span></span>",
+        footerTemplate: '<div style="width:100%;font-size:8px;text-align:center;color:#5b6778"><span class="pageNumber"></span> / <span class="totalPages"></span></div>',
+      });
+    } finally {
+      printer.destroy();
+    }
+    const label = (options.label ?? "patient").replace(/[^\w-]+/g, "_");
+    const saveOptions = {
+      defaultPath: `philpci-${label}-${new Date().toLocaleDateString("en-CA")}.pdf`,
+      filters: [{ name: "PDF document", extensions: ["pdf"] }],
+    };
+    const parent = BrowserWindow.fromWebContents(event.sender);
+    const { canceled, filePath } = parent
+      ? await dialog.showSaveDialog(parent, saveOptions)
+      : await dialog.showSaveDialog(saveOptions);
+    if (canceled || !filePath) return null;
+    await writeFile(filePath, pdf);
+    return filePath;
+  });
   ipcMain.handle("procedures:list", () => api("/procedures/"));
   ipcMain.handle("procedures:create", (_e, data) => api("/procedures/", "POST", data));
 
