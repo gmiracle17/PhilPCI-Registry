@@ -10,6 +10,7 @@ import { LandingPage } from "./components/home/LandingPage";
 import { HomePage } from "./components/home/HomePage";
 import { FindingsPage } from "./components/summary/FindingsPage";
 import { PatientSearch } from "./components/patients/PatientSearch";
+import { DeletePatientDialog } from "./components/patients/DeletePatientDialog";
 import { matchesPatient } from "./utils/patients";
 import { coronarySegments, getSegment } from "./config/coronarySegments";
 import { useFindings } from "./hooks/useFindings";
@@ -55,6 +56,9 @@ export function App() {
   const [artery, setArtery] = useState("all");
   const [exporting, setExporting] = useState(false);
   const [exportNote, setExportNote] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Patient | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const { findings, status, error, save, remove, refresh } = useFindings(repository, activePatient?.id);
   const selected = selection ? getSegment(selection.id) : undefined;
   const finding = findings.find((item) => item.segmentId === selection?.id);
@@ -91,6 +95,36 @@ export function App() {
       setExportNote({ kind: "error", text: describeError(cause) });
     } finally {
       setExporting(false);
+    }
+  };
+  const askDelete = (patient: Patient) => {
+    setDeleteError(null);
+    setDeleteTarget(patient);
+  };
+  const closeDelete = () => {
+    if (deleting) return;
+    setDeleteTarget(null);
+    setDeleteError(null);
+  };
+  const confirmDelete = async () => {
+    const patient = deleteTarget;
+    if (!patient || !window.philPCI) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await window.philPCI.deletePatient(patient.id, patient.patient_code);
+      setPatients((current) => current.filter((item) => item.id !== patient.id));
+      if (activePatient?.id === patient.id) setActivePatient(null);
+      setRecordPatient(null);
+      setSelection(null);
+      setDirty(false);
+      setSavedAt(null);
+      setDeleteTarget(null);
+      setExportNote({ kind: "ok", text: `Patient ${patient.patient_code} deleted.` });
+    } catch (cause) {
+      setDeleteError(describeError(cause));
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -192,7 +226,7 @@ export function App() {
               <p className="section-description records-count">{visiblePatients.length} of {patients.length} patients</p>
               {patients.length === 0 ? <div className="empty-state"><h3>No patient records</h3><p>Add a patient to begin.</p></div> : visiblePatients.length === 0 ? <div className="empty-state"><h3>No matching patients</h3><p>Try another patient code or initials.</p><button className="table-action" onClick={() => setPatientQuery("")}>Clear search</button></div> : <div className="record-buttons">{visiblePatients.map((patient) => <button key={patient.id} className={recordPatient?.id === patient.id ? "selected" : ""} onClick={() => choosePatient(patient)}><span><strong>{patient.patient_code}</strong><small>{patient.initials}</small></span><span aria-hidden="true">›</span></button>)}</div>}
             </section>
-            <section className="content-card record-detail"><h2>Patient details</h2>{recordPatient ? <><div className="record-identity"><span>Patient code</span><strong>{recordPatient.patient_code}</strong></div><dl><div><dt>Initials</dt><dd>{recordPatient.initials}</dd></div><div><dt>Age</dt><dd>{recordPatient.age ?? "Not specified"}</dd></div><div><dt>Weight</dt><dd>{recordPatient.weightKg ? `${recordPatient.weightKg} kg` : "Not specified"}</dd></div><div><dt>Sex</dt><dd>{recordPatient.sex === "M" ? "Male" : recordPatient.sex === "F" ? "Female" : "Not specified"}</dd></div></dl><div className="record-actions"><button className="back-button" onClick={() => navigate("workspace")}>Open coronary map →</button><button className="table-action" onClick={() => openFindings(recordPatient)}>View findings & summary</button><button className="table-action" onClick={() => navigate("dataform")}>Data collection form</button>{window.philPCI && <button className="table-action" disabled={exporting} onClick={() => void exportExcel(recordPatient)}>{exporting ? "Exporting…" : "Export patient to Excel"}</button>}</div></> : <p className="empty-recent">Select a patient record to see details.</p>}</section>
+            <section className="content-card record-detail"><h2>Patient details</h2>{recordPatient ? <><div className="record-identity"><span>Patient code</span><strong>{recordPatient.patient_code}</strong></div><dl><div><dt>Initials</dt><dd>{recordPatient.initials}</dd></div><div><dt>Age</dt><dd>{recordPatient.age ?? "Not specified"}</dd></div><div><dt>Weight</dt><dd>{recordPatient.weightKg ? `${recordPatient.weightKg} kg` : "Not specified"}</dd></div><div><dt>Sex</dt><dd>{recordPatient.sex === "M" ? "Male" : recordPatient.sex === "F" ? "Female" : "Not specified"}</dd></div></dl><div className="record-actions"><button className="back-button" onClick={() => navigate("workspace")}>Open coronary map →</button><button className="table-action" onClick={() => openFindings(recordPatient)}>View findings & summary</button><button className="table-action" onClick={() => navigate("dataform")}>Data collection form</button>{window.philPCI && <button className="table-action" disabled={exporting} onClick={() => void exportExcel(recordPatient)}>{exporting ? "Exporting…" : "Export patient to Excel"}</button>}</div>{window.philPCI && <div className="danger-zone"><div><strong>Delete this patient</strong><p>Permanently removes the patient and all linked findings and procedures.</p></div><button className="danger-button" disabled={busy || exporting} onClick={() => askDelete(recordPatient)}>Delete patient…</button></div>}</> : <p className="empty-recent">Select a patient record to see details.</p>}</section>
           </div>
         </>}
         {view === "dataform" && activePatient && <PatientDataForm
@@ -214,5 +248,6 @@ export function App() {
       </main>
     </div>
     {unsavedDialog}
+    {deleteTarget && <DeletePatientDialog patient={deleteTarget} deleting={deleting} exporting={exporting} error={deleteError} onCancel={closeDelete} onConfirm={() => void confirmDelete()} onExport={() => void exportExcel(deleteTarget)}/>}
   </div>;
 }

@@ -65,7 +65,7 @@ function stopBackend(): void {
     if (isWin) execSync(`taskkill /pid ${backend.pid} /T /F`);
     else backend.kill("SIGTERM");
   } catch {
-    
+    backend = null;
   }
   backend = null;
 }
@@ -105,6 +105,10 @@ function registerIpc(): void {
   ipcMain.handle("patients:create", (_e, data) => api("/patients/", "POST", data));
   ipcMain.handle("patients:get", (_e, id: number) => api(`/patients/${Number(id)}/`));
   ipcMain.handle("patients:update", (_e, id: number, data) => api(`/patients/${Number(id)}/`, "PATCH", data));
+  ipcMain.handle("patients:delete", async (_e, id: number) => {
+    await api(`/patients/${Number(id)}/`, "DELETE");
+    return true;
+  });
   ipcMain.handle("export:excel", async (event, options?: { patientId?: number; label?: string }) => {
     const query = options?.patientId ? `?patient=${Number(options.patientId)}` : "";
     const res = await fetch(`${API}/patients/export/excel/${query}`);

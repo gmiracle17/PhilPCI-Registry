@@ -15,5 +15,6 @@ interface Window {
     getFinding: (id: string) => Promise<import("./models/finding").CoronaryFinding>;
     saveFinding: (finding: import("./models/finding").CoronaryFinding) => Promise<import("./models/finding").CoronaryFinding>;
     deleteFinding: (id: string) => Promise<null>;
+    deletePatient: (id: number, label?: string) => Promise<boolean>;
   };
 }

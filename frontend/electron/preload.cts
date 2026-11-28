@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld("philPCI", {
   createPatient: (data: unknown) => ipcRenderer.invoke("patients:create", data),
   getPatient: (id: number) => ipcRenderer.invoke("patients:get", id),
   updatePatient: (id: number, data: unknown) => ipcRenderer.invoke("patients:update", id, data),
+  deletePatient: (id: number, label?: string) => ipcRenderer.invoke("patients:delete", id, label),
   exportExcel: (options?: { patientId?: number; label?: string }) => ipcRenderer.invoke("export:excel", options),
   listProcedures: () => ipcRenderer.invoke("procedures:list"),
   createProcedure: (data: unknown) => ipcRenderer.invoke("procedures:create", data),
