@@ -1,10 +1,74 @@
 import { app, BrowserWindow, dialog, ipcMain } from "electron";
+import { spawn, execSync, type ChildProcess } from "node:child_process";
+import { openSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import http from "node:http";
 import path from "node:path";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const API = "http://127.0.0.1:8765/api";
+const BACKEND_PORT = 8765;
+const API = `http://127.0.0.1:${BACKEND_PORT}/api`;
+
+const isWin = process.platform === "win32";
+const backendExe = isWin ? "backend.exe" : "backend";
+
+let backend: ChildProcess | null = null;
+let quitting = false;
+
+function startBackend(): void {
+  if (!app.isPackaged) return;
+  const exe = path.join(process.resourcesPath, "backend", backendExe);
+  const logFd = openSync(path.join(app.getPath("userData"), "backend-output.log"), "a");
+  backend = spawn(exe, [], {
+    env: {
+      ...process.env,
+      APP_DATA_DIR: app.getPath("userData"),
+      BACKEND_PORT: String(BACKEND_PORT),
+    },
+    windowsHide: true,
+    stdio: ["ignore", logFd, logFd],
+  });
+  backend.on("error", (err) => {
+    dialog.showErrorBox("Backend failed to start", String(err));
+  });
+  backend.on("exit", (code) => {
+    if (!quitting && code !== 0) {
+      dialog.showErrorBox(
+        "Backend stopped",
+        `The backend exited unexpectedly (code ${code}).\nCheck backend-output.log and backend-error.log in:\n${app.getPath("userData")}`
+      );
+    }
+  });
+}
+
+function waitForBackend(cb: () => void, tries = 100): void {
+  http
+    .get(`http://127.0.0.1:${BACKEND_PORT}/`, () => cb())
+    .on("error", () => {
+      if (tries <= 0) {
+        dialog.showErrorBox(
+          "Backend timeout",
+          `The backend did not start.\nCheck backend-output.log and backend-error.log in:\n${app.getPath("userData")}`
+        );
+        app.quit();
+        return;
+      }
+      setTimeout(() => waitForBackend(cb, tries - 1), 300);
+    });
+}
+
+function stopBackend(): void {
+  quitting = true;
+  if (!backend?.pid) return;
+  try {
+    if (isWin) execSync(`taskkill /pid ${backend.pid} /T /F`);
+    else backend.kill("SIGTERM");
+  } catch {
+    
+  }
+  backend = null;
+}
 
 async function api(endpoint: string, method = "GET", body?: unknown): Promise<unknown> {
   const res = await fetch(`${API}${endpoint}`, {
@@ -36,7 +100,7 @@ function createWindow(): void {
   else void window.loadFile(path.join(root, "../dist/index.html"));
 }
 
-void app.whenReady().then(() => {
+function registerIpc(): void {
   ipcMain.handle("patients:list", () => api("/patients/"));
   ipcMain.handle("patients:create", (_e, data) => api("/patients/", "POST", data));
   ipcMain.handle("patients:get", (_e, id: number) => api(`/patients/${Number(id)}/`));
@@ -68,9 +132,37 @@ void app.whenReady().then(() => {
     api(`/findings/${encodeURIComponent(finding.id)}/`, "PUT", finding));
   ipcMain.handle("findings:delete", (_e, id: string) =>
     api(`/findings/${encodeURIComponent(id)}/`, "DELETE"));
+}
 
-  createWindow();
-  app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
-});
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    const [win] = BrowserWindow.getAllWindows();
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.focus();
+    }
+  });
 
-app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
+  void app.whenReady().then(() => {
+    registerIpc();
+    startBackend();
+    if (app.isPackaged) waitForBackend(createWindow);
+    else createWindow();
+
+    app.on("activate", () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+
+  app.on("window-all-closed", () => {
+    if (process.platform !== "darwin") {
+      stopBackend();
+      app.quit();
+    }
+  });
+  app.on("before-quit", stopBackend);
+  app.on("will-quit", stopBackend);
+}
