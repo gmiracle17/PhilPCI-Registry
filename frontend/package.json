@@ -53,6 +53,12 @@
       "dist-electron/**/*",
       "package.json"
     ],
+    "extraResources": [
+      {
+        "from": "../backend/dist/backend",
+        "to": "backend"
+      }
+    ],
     "win": {
       "target": "nsis"
     },
