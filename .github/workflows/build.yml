@@ -86,8 +86,6 @@ jobs:
 
       - name: Build installer
         working-directory: frontend
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: npm run ${{ matrix.script }}
 
       - name: Upload installer
