@@ -1,12 +1,33 @@
 # Python (backend)
 __pycache__/
-*.pyc
+*.py[cod]
+.venv/
+venv/
+backend/build/
+backend/dist/
+backend/staticfiles/
+backend/*.spec
+db.sqlite3
 
 # Node (frontend)
 node_modules/
 dist/
-.env
+dist-electron/
+release/
 
-.venv/
-frontend/dist-electron/
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# Editor and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Misc
 work/
