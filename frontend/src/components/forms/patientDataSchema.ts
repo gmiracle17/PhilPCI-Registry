@@ -9,12 +9,13 @@ export interface Card {
   title: string;
   hint?: string;
   fields: Field[];
-  extra?: "derived" | "comorbidities" | "troponins";
+  extra?: "derived" | "comorbidities" | "labs";
 }
 
 export const TRIBOOL: Options = [["", "Not recorded"], ["true", "Yes"], ["false", "No"]];
 const KILLIP: Options = [["", "Not recorded"], ["I", "Class I"], ["II", "Class II"], ["III", "Class III"], ["IV", "Class IV"]];
-const SEX: Options = [["", "Not specified"], ["M", "Male"], ["F", "Female"]];
+const FUNCTIONAL_CLASS: Options = [["", "Not recorded"], ["I", "Class I"], ["II", "Class II"], ["III", "Class III"], ["IV", "Class IV"]];
+const SEX: Options = [["", "Not specified"], ["M", "Male"], ["F", "Female"], ["O", "Other"]];
 const SMOKING: Options = [["", "Not recorded"], ["Current Smoker", "Current smoker"], ["Past Smoker", "Past smoker"], ["Never Smoked", "Never smoked"]];
 const ALCOHOL: Options = [["", "Not recorded"], ["Current Drinker", "Current drinker"], ["Past Drinker", "Past drinker"], ["Never Drank", "Never drank"]];
 const MI_TYPE: Options = [["", "Not applicable"], ["4A", "Type 4A"], ["4B", "Type 4B"], ["4C", "Type 4C"]];
@@ -37,6 +38,7 @@ export const COMORBIDITIES: { name: string; specify: boolean }[] = [
   { name: "Gout", specify: false },
   { name: "Pre-existing cardiac disease", specify: true },
   { name: "Kidney disease", specify: true },
+  { name: "Concomitant Non TB Infection", specify: true },
   { name: "Other comorbidities", specify: true },
 ];
 
@@ -56,9 +58,8 @@ export const CARDS: Card[] = [
     f("episode.stemi_wall_involvement", "STEMI wall involvement"),
     f("episode.killip_class", "Killip class", "select", KILLIP),
     f("episode.grace_score", "GRACE score", "int"),
-    f("episode.heart_failure_functional_class_pre_index_stemi", "Heart failure functional class before index STEMI"),
+    f("episode.heart_failure_functional_class_pre_index_stemi", "Heart failure functional class before index STEMI", "select", FUNCTIONAL_CLASS),
     f("episode.active_chest_pain_at_pci", "Active chest pain at time of PCI", "tribool"),
-    f("episode.concomitant_nontb_infection", "Concomitant non-TB infection (specify)"),
   ] },
   { id: "comorbidities", title: "Comorbidities", extra: "comorbidities", fields: [] },
   { id: "lifestyle", title: "Smoking and alcohol", fields: [
@@ -86,23 +87,7 @@ export const CARDS: Card[] = [
     f("ecg.qrs_ms", "QRS (ms)", "int"),
     f("ecg.interpretation", "Interpretation", "textarea"),
   ] },
-  { id: "labs", title: "Laboratory results", extra: "troponins",
-    hint: "One result date and time applies to everything in this section.", fields: [
-    f("lab_result.result_datetime", "Result date and time", "datetime"),
-    f("lab_result.nt_probnp_pg_ml", "NT-proBNP (pg/mL)", "dec"),
-    f("lab_result.creatinine_mg_dl", "Creatinine (mg/dL)", "dec"),
-    f("lab_result.egfr", "eGFR", "dec"),
-    f("lab_result.total_cholesterol_mg_dl", "Total cholesterol (mg/dL)", "dec"),
-    f("lab_result.total_cholesterol_mmol_l", "Total cholesterol (mmol/L)", "dec"),
-    f("lab_result.triglycerides_mg_dl", "Triglycerides (mg/dL)", "dec"),
-    f("lab_result.triglycerides_mmol_l", "Triglycerides (mmol/L)", "dec"),
-    f("lab_result.ldl_mg_dl", "LDL (mg/dL)", "dec"),
-    f("lab_result.ldl_mmol_l", "LDL (mmol/L)", "dec"),
-    f("lab_result.vldl_mg_dl", "VLDL (mg/dL)", "dec"),
-    f("lab_result.vldl_mmol_l", "VLDL (mmol/L)", "dec"),
-    f("lab_result.hdl_mg_dl", "HDL (mg/dL)", "dec"),
-    f("lab_result.hdl_mmol_l", "HDL (mmol/L)", "dec"),
-  ] },
+  { id: "labs", title: "Laboratory results", hint: "Add one row per date and time. Leave a test empty if it was not done.", extra: "labs", fields: [] },
   { id: "echo-initial", title: "2D echocardiography: initial", fields: echoFields("echo_initial") },
   { id: "echo-follow-up", title: "2D echocardiography: follow-up", hint: "Leave blank if there was no follow-up echo.", fields: echoFields("echo_follow_up") },
   { id: "procedure", title: "Interventional procedure", hint: "If the procedure date is left blank, the date of PCI above is used.", fields: [
@@ -151,31 +136,65 @@ export const CARDS: Card[] = [
 ];
 
 const ALL_FIELDS = CARDS.flatMap((card) => card.fields);
-const SECTIONS = ["episode", "smoking", "alcohol", "prior_macce", "ecg", "lab_result", "echo_initial", "echo_follow_up", "procedure", "outcome"] as const;
-const SOURCE_SECTIONS = [...SECTIONS, "complication"] as const;
+const SECTIONS = ["episode", "smoking", "alcohol", "prior_macce", "ecg", "echo_initial", "echo_follow_up", "procedure", "complication", "outcome"] as const;
 const SECTION_TITLES: Record<string, string> = {
-  smoking: "smoking history", alcohol: "alcohol history", lab_result: "the laboratory results", procedure: "the procedure",
+  smoking: "smoking history", alcohol: "alcohol history", procedure: "the procedure",
 };
 const REQUIRED: Record<string, { key: string; label: string }> = {
   smoking: { key: "smoking.smoking", label: "Smoking status" },
   alcohol: { key: "alcohol.alcohol_intake", label: "Alcohol intake status" },
-  lab_result: { key: "lab_result.result_datetime", label: "Result date and time" },
   procedure: { key: "procedure.performed_at", label: "Procedure date and time" },
 };
 
 const sectionOf = (key: string) => key.split(".")[0];
 const nameOf = (key: string) => key.split(".")[1];
 
-export interface TroponinRow { timestamp: string; value: string; fold: string }
+// ---- laboratory results: a list of dated rows per test --------------------------------------
+
+export type LabKey = "ntprobnp_results" | "troponin_results" | "creatinine_results" | "egfr_results" | "lipid_profile_results";
+/** One row of form text: "timestamp" plus one entry per column (keys are the backend field names). */
+export type LabRow = Record<string, string>;
+
+export interface LabSection {
+  key: LabKey; // also the name of the list in the API response and in the PATCH body
+  title: string;
+  addLabel: string;
+  columns: { field: string; label: string }[];
+  required: string[]; // columns that must be filled; if empty, at least one column must be
+}
+
+export const LAB_SECTIONS: LabSection[] = [
+  { key: "ntprobnp_results", title: "NT-proBNP", addLabel: "NT-proBNP value", columns: [{ field: "value", label: "Value" }], required: ["value"] },
+  { key: "troponin_results", title: "hs-Troponin I / Troponin I", addLabel: "troponin value", required: ["absolute_value"], columns: [
+    { field: "absolute_value", label: "Absolute value" },
+    { field: "elevation_above_cutoff_fold", label: "Above cut-off (×)" },
+  ] },
+  { key: "creatinine_results", title: "Creatinine", addLabel: "creatinine value", columns: [{ field: "value", label: "Value" }], required: ["value"] },
+  { key: "egfr_results", title: "eGFR", addLabel: "eGFR value", columns: [{ field: "value", label: "Value" }], required: ["value"] },
+  { key: "lipid_profile_results", title: "Lipid profile", addLabel: "lipid profile", required: [], columns: [
+    { field: "total_cholesterol_mg_dl", label: "Total cholesterol (mg/dL)" },
+    { field: "total_cholesterol_mmol_l", label: "Total cholesterol (mmol/L)" },
+    { field: "triglycerides_mg_dl", label: "Triglycerides (mg/dL)" },
+    { field: "triglycerides_mmol_l", label: "Triglycerides (mmol/L)" },
+    { field: "ldl_mg_dl", label: "LDL (mg/dL)" },
+    { field: "ldl_mmol_l", label: "LDL (mmol/L)" },
+    { field: "vldl_mg_dl", label: "VLDL (mg/dL)" },
+    { field: "vldl_mmol_l", label: "VLDL (mmol/L)" },
+    { field: "hdl_mg_dl", label: "HDL (mg/dL)" },
+    { field: "hdl_mmol_l", label: "HDL (mmol/L)" },
+  ] },
+];
+
 export interface FormState {
   values: Record<string, string>;
   comorbid: Record<string, { on: boolean; details: string }>;
   extraComorbid: { name: string; details: string | null }[];
-  troponins: TroponinRow[];
-  existed: string[];
+  labs: Record<LabKey, LabRow[]>;
+  existed: string[]; // sections / lab lists that already had saved data
 }
 
-export const blankTroponin = (): TroponinRow => ({ timestamp: "", value: "", fold: "" });
+export const blankLabRow = (lab: LabSection): LabRow =>
+  Object.fromEntries([["timestamp", ""], ...lab.columns.map((c) => [c.field, ""])]);
 
 // ---- conversion helpers -------------------------------------------------------------------
 
@@ -229,11 +248,10 @@ function sourceFor(record: PatientRecord, section: string): PatientRow | undefin
     case "alcohol": return record.alcohol_history;
     case "prior_macce": return first(record.prior_macce_records);
     case "ecg": return first(record.ecg_results);
-    case "lab_result": return first(record.lab_results);
-    case "echo_initial": return first(record.echocardiograms.filter((e) => e.echo_type === "INITIAL"));
-    case "echo_follow_up": return first(record.echocardiograms.filter((e) => e.echo_type === "FOLLOW_UP"));
+    case "echo_initial": return first((record.echocardiograms ?? []).filter((e) => e.echo_type === "INITIAL"));
+    case "echo_follow_up": return first((record.echocardiograms ?? []).filter((e) => e.echo_type === "FOLLOW_UP"));
     case "procedure": return first(record.procedures);
-    case "complication": return (first(record.procedures) as { complication?: PatientRow } | undefined)?.complication;
+    case "complication": return first(record.complications);
     case "outcome": return first(record.outcomes);
     default: return undefined;
   }
@@ -253,16 +271,20 @@ export function toFormState(record: PatientRecord): FormState {
     else extraComorbid.push({ name: item.comorbidity_name, details: item.details });
   }
 
-  const lab = first(record.lab_results) as (PatientRow & { troponins?: PatientRow[] }) | undefined;
-  const troponins = [...(lab?.troponins ?? [])]
-    .sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp)))
-    .map((t) => ({ timestamp: toLocalInput(String(t.timestamp)), value: show("dec", t.absolute_value), fold: show("dec", t.elevation_above_cutoff_fold) }));
+  const labs = {} as FormState["labs"];
+  const existed: string[] = SECTIONS.filter((section) => sourceFor(record, section));
+  for (const lab of LAB_SECTIONS) {
+    const saved = [...((record[lab.key] as unknown as PatientRow[] | undefined) ?? [])]
+      .sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp)));
+    if (saved.length) existed.push(lab.key);
+    const rows = saved.map((row) => ({
+      timestamp: toLocalInput(String(row.timestamp)),
+      ...Object.fromEntries(lab.columns.map((c) => [c.field, show("dec", row[c.field])])),
+    }));
+    labs[lab.key] = rows.length ? rows : [blankLabRow(lab)];
+  }
 
-  return {
-    values, comorbid, extraComorbid,
-    troponins: troponins.length ? troponins : [blankTroponin()],
-    existed: SOURCE_SECTIONS.filter((section) => sourceFor(record, section)),
-  };
+  return { values, comorbid, extraComorbid, labs, existed };
 }
 
 // ---- form -> request body ---------------------------------------------------------------------
@@ -295,10 +317,7 @@ export function buildPayload(state: FormState): { payload: PatientIntakePayload 
   const existed = new Set(state.existed);
   for (const section of SECTIONS) {
     const own = ALL_FIELDS.filter((x) => sectionOf(x.key) === section);
-    const complication = section === "procedure" ? ALL_FIELDS.filter((x) => sectionOf(x.key) === "complication") : [];
-    const troponinRows = section === "lab_result" ? state.troponins.filter((r) => r.timestamp || r.value || r.fold) : [];
-    const present = existed.has(section) || own.some(filled) || complication.some(filled) || troponinRows.length > 0;
-    if (!present) continue;
+    if (!existed.has(section) && !own.some(filled)) continue;
 
     const body: Record<string, unknown> = {};
     for (const field of own) body[nameOf(field.key)] = read(field);
@@ -309,19 +328,30 @@ export function buildPayload(state: FormState): { payload: PatientIntakePayload 
       return { error: `${need.label} is required to save ${SECTION_TITLES[section]}.` };
     }
 
-    if (complication.length && (complication.some(filled) || existed.has("complication"))) {
-      body.complication = Object.fromEntries(complication.map((field) => [nameOf(field.key), read(field)]));
-    }
-
-    if (section === "lab_result") {
-      if (troponinRows.some((r) => !r.timestamp || !r.value.trim())) return { error: "Each troponin entry needs a date/time and a value." };
-      body.troponins = troponinRows.map((r) => ({
-        timestamp: toIso(r.timestamp),
-        absolute_value: r.value.trim(),
-        elevation_above_cutoff_fold: r.fold.trim() || null,
-      }));
+    if (section === "episode") {
+      const start = body.index_chest_pain_date as string | null;
+      for (const [name, label] of [["er_consult_date", "ER consult"], ["pci_date", "PCI"]] as const) {
+        const end = body[name] as string | null;
+        if (start && end && end < start) return { error: `${label} cannot be before the index chest pain.` };
+      }
     }
     payload[section] = body;
+  }
+
+  // Lab lists replace the saved rows, so an emptied list is sent too when rows existed before.
+  for (const lab of LAB_SECTIONS) {
+    const rows = state.labs[lab.key].filter((row) => Object.values(row).some((x) => x.trim() !== ""));
+    for (const row of rows) {
+      const incomplete = !row.timestamp || lab.required.some((c) => !row[c].trim()) || !lab.columns.some((c) => row[c.field].trim());
+      if (incomplete) {
+        return { error: `Each ${lab.title} entry needs a date/time and ${lab.required.length ? "a value" : "at least one value"}.` };
+      }
+    }
+    if (!rows.length && !existed.has(lab.key)) continue;
+    payload[lab.key] = rows.map((row) => ({
+      timestamp: toIso(row.timestamp),
+      ...Object.fromEntries(lab.columns.map((c) => [c.field, row[c.field].trim() || null])),
+    }));
   }
   return { payload };
 }

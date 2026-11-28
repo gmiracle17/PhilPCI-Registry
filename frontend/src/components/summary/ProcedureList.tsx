@@ -1,4 +1,3 @@
-import { KIND_LABELS, SEGMENT_LABELS } from "../../config/pci";
 import { useProcedures } from "../../hooks/useProcedures";
 
 export default function ProcedureList() {
@@ -12,24 +11,9 @@ export default function ProcedureList() {
     <ul>
       {procedures.map((p) => (
         <li key={p.id}>
-          <strong>Procedure #{p.id}</strong>, {new Date(p.performed_at).toLocaleString()}
-          <ul>
-            {p.lesions.map((l) => (
-              <li key={l.id}>
-                {SEGMENT_LABELS[l.segment]}: type {l.lesion_type}, {l.length_mm} mm
-                {l.percent_stenosis !== null && `, ${l.percent_stenosis}% stenosis`}
-                <ul>
-                  {l.interventions.map((i) => (
-                    <li key={i.id}>
-                      {KIND_LABELS[i.kind]}
-                      {i.device_type && ` (${i.device_type})`}
-                      {i.diameter_mm && `, ${i.diameter_mm} × ${i.length_mm ?? "?"} mm`}
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ul>
+          <strong>Procedure #{p.id}</strong>, {p.performed_at ? new Date(p.performed_at).toLocaleString() : "Date not recorded"}
+          {p.interventional_cardiologist && <p>Cardiologist: {p.interventional_cardiologist}</p>}
+          <p>Lesion and intervention details are recorded in Findings.</p>
         </li>
       ))}
     </ul>
