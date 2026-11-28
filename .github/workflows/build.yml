@@ -1,0 +1,115 @@
+name: Build installers
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            sep: ";"
+            exe: backend.exe
+            script: dist:win
+          - os: macos-latest
+            sep: ":"
+            exe: backend
+            script: dist:mac
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install pyinstaller waitress whitenoise
+
+      - name: Collect static files
+        working-directory: backend
+        env:
+          APP_DATA_DIR: ${{ runner.temp }}/philpci-static
+        run: python manage.py collectstatic --noinput
+
+      - name: Build backend executable
+        working-directory: backend
+        run: |
+          pyinstaller run_server.py --name backend --onedir --noconfirm --clean \
+            --collect-all rest_framework --collect-all whitenoise --collect-all corsheaders \
+            --hidden-import config.settings --hidden-import config.urls --hidden-import core.apps \
+            --add-data "staticfiles${{ matrix.sep }}staticfiles"
+
+      - name: Smoke-test backend
+        working-directory: backend
+        env:
+          APP_DATA_DIR: ${{ runner.temp }}/philpci-smoke
+        run: |
+          ./dist/backend/${{ matrix.exe }} > "$RUNNER_TEMP/backend.log" 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8765/api/patients/ > /dev/null; then
+              echo "Backend responded"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Backend did not respond"
+          cat "$RUNNER_TEMP/backend.log"
+          exit 1
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Set API URL
+        working-directory: frontend
+        run: echo "VITE_API_BASE_URL=http://127.0.0.1:8765/api" > .env.production
+
+      - name: Build installer
+        working-directory: frontend
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm run ${{ matrix.script }}
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.os }}
+          path: |
+            frontend/release/*.exe
+            frontend/release/*.dmg
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: installers
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: installers/*
