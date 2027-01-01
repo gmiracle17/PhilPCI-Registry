@@ -1,8 +1,9 @@
 from io import BytesIO
 
+from django.contrib.auth import get_user_model
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
-from django.test import TestCase, TransactionTestCase
+from django.test import TestCase, TransactionTestCase, override_settings
 from openpyxl import load_workbook
 from rest_framework.test import APIClient
 
@@ -28,6 +29,7 @@ def finding_payload(patient_id=None, **changes):
 class RegistryApiTests(TestCase):
     def setUp(self):
         self.client = APIClient()
+        self.client.force_authenticate(get_user_model().objects.create_user("tester"))
         self.patient = Patient.objects.create(patient_code="TEST-001", initials="AB")
 
     def test_intake_round_trip_and_omitted_sections(self):
@@ -173,3 +175,51 @@ class RefactorMigrationTests(TransactionTestCase):
             with self.assertRaisesMessage(RuntimeError, field):
                 MigrationExecutor(connection).migrate([self.new])
             type(proc).objects.filter(pk=proc.pk).update(**{field: False})
+
+
+class AuthApiTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+
+    def test_patient_data_needs_sign_in(self):
+        for url in ("/api/patients/", "/api/findings/", "/api/procedures/", "/api/patients/export/excel/"):
+            self.assertEqual(self.client.get(url).status_code, 401, url)
+
+    def test_setup_login_logout(self):
+        account = {"username": "admin", "password": "a-long-test-passphrase"}
+        self.assertTrue(self.client.get("/api/auth/status/").data["needs_setup"])
+        self.assertEqual(self.client.post("/api/auth/setup/", account).status_code, 201)
+        self.assertEqual(self.client.post("/api/auth/setup/", account).status_code, 403)
+        wrong = {**account, "password": "nope"}
+        self.assertEqual(self.client.post("/api/auth/login/", wrong).status_code, 400)
+        token = self.client.post("/api/auth/login/", account).data["token"]
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {token}")
+        self.assertEqual(self.client.get("/api/patients/").status_code, 200)
+        self.assertEqual(self.client.post("/api/auth/logout/").status_code, 204)
+        self.assertEqual(self.client.get("/api/patients/").status_code, 401)
+
+    def test_only_admins_manage_accounts(self):
+        User = get_user_model()
+        new = {"username": "nurse", "password": "a-long-test-passphrase"}
+        self.client.force_authenticate(User.objects.create_user("regular"))
+        self.assertEqual(self.client.post("/api/auth/users/", new, format="json").status_code, 403)
+        self.client.force_authenticate(User.objects.create_superuser("boss"))
+        created = self.client.post("/api/auth/users/", new, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertFalse(created.data["is_admin"])
+        url = f"/api/auth/users/{created.data['id']}/password/"
+        self.assertEqual(self.client.post(url, {"password": "another-long-passphrase"}).status_code, 204)
+        self.assertTrue(User.objects.get(username="nurse").check_password("another-long-passphrase"))
+
+
+@override_settings(DEFAULT_ACCOUNTS_ENABLED=True)
+class DefaultAccountTests(TestCase):
+    def test_built_in_accounts_are_always_available(self):
+        client = APIClient()
+        self.assertFalse(client.get("/api/auth/status/").data["needs_setup"])
+        admin = {"username": "Admin", "password": "Admin@1234"}
+        user = {"username": "User", "password": "User@1234"}
+        self.assertTrue(client.post("/api/auth/login/", admin).data["is_admin"])
+        self.assertFalse(client.post("/api/auth/login/", user).data["is_admin"])
+        get_user_model().objects.filter(username="User").delete()
+        self.assertEqual(client.post("/api/auth/login/", user).status_code, 200)

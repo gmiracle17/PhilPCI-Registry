@@ -3,6 +3,18 @@ import { contextBridge, ipcRenderer } from "electron";
 contextBridge.exposeInMainWorld("philPCI", {
   platform: process.platform,
   version: "0.1.0",
+  authStatus: () => ipcRenderer.invoke("auth:status"),
+  login: (username: string, password: string) => ipcRenderer.invoke("auth:login", username, password),
+  setupAccount: (username: string, password: string) => ipcRenderer.invoke("auth:setup", username, password),
+  logout: () => ipcRenderer.invoke("auth:logout"),
+  listUsers: () => ipcRenderer.invoke("users:list"),
+  createUser: (username: string, password: string, isAdmin: boolean) => ipcRenderer.invoke("users:create", username, password, isAdmin),
+  resetPassword: (id: number, password: string) => ipcRenderer.invoke("users:password", id, password),
+  onAuthExpired: (callback: () => void) => {
+    const listener = () => callback();
+    ipcRenderer.on("auth:expired", listener);
+    return () => { ipcRenderer.removeListener("auth:expired", listener); };
+  },
   listPatients: () => ipcRenderer.invoke("patients:list"),
   createPatient: (data: unknown) => ipcRenderer.invoke("patients:create", data),
   getPatient: (id: number) => ipcRenderer.invoke("patients:get", id),

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { AccountCard } from "./components/auth/AccountCard";
+import { UsersPage } from "./components/auth/UsersPage";
 import { Brand } from "./components/common/Brand";
 import { UnsavedChangesDialog } from "./components/common/UnsavedChangesDialog";
 import { CoronaryMap } from "./components/coronary/CoronaryMap";
@@ -22,12 +24,13 @@ import { patientRepository } from "./repositories/patientRepository";
 
 const repository = window.philPCI ? new ElectronFindingRepository() : new LocalFindingRepository();
 interface Selection { id: number; anchor: ScreenPoint; fromSummary?: boolean }
-type View = "home" | "intake" | "workspace" | "records" | "findings" | "dataform";
+type View = "home" | "intake" | "workspace" | "records" | "findings" | "dataform" | "users";
 
 function SidebarIcon({ name }: { name: View }) {
   if (name === "home") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 9-8 9 8M5 10v11h14V10M9 21v-7h6v7"/></svg>;
   if (name === "workspace") return <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>;
   if (name === "findings") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H5V3z"/><path d="M15 3v5h4M8 12h8M8 16h8"/></svg>;
+  if (name === "users") return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>;
   if (name === "records") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v15H4zM8 5V3h8v2M8 10h8M8 14h5"/></svg>;
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5H5v16h14V5h-3M9 3h6l1 4H8zM8 12h8M8 16h6"/></svg>;
 }
@@ -39,7 +42,7 @@ function ProcedureStatus({ count, interventions }: { count: number; intervention
   </div>;
 }
 
-export function App() {
+export function App({ username, isAdmin, onSignOut }: { username?: string; isAdmin?: boolean; onSignOut?: () => void } = {}) {
   const [dirty, setDirty] = useState(false);
   const [formSaving, setFormSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<Date | null>(null);
@@ -192,14 +195,15 @@ export function App() {
         {(["home", "records", "workspace", "findings"] as const).map((item) => <button key={item} className={view === item || (item === "records" && view === "dataform") ? "active" : ""} aria-current={view === item || (item === "records" && view === "dataform") ? "page" : undefined} onClick={() => navigate(item)}>
           <SidebarIcon name={item}/><span>{item === "home" ? "Dashboard" : item === "workspace" ? "Coronary map" : item === "records" ? "Patient records" : "Findings & summary"}</span>
         </button>)}
+        {isAdmin && <button className={view === "users" ? "active" : ""} aria-current={view === "users" ? "page" : undefined} onClick={() => navigate("users")}><SidebarIcon name="users"/><span>Users</span></button>}
       </nav>
-      <div className="sidebar-foot"><span className="local-indicator" aria-hidden="true"/><span><strong>Local workspace</strong><small>Data stored on this device</small></span></div>
+      {username && onSignOut && <AccountCard key={username} username={username} isAdmin={Boolean(isAdmin)} disabled={busy} onSignOut={() => requestAction(onSignOut)}/>}
     </aside>
     <div className="app-main">
-      <header className="app-header"><div className="breadcrumb">PhilPCI-Registry <span>/</span> <strong>{view === "home" ? "Dashboard" : view === "workspace" ? "Coronary map" : view === "records" ? "Patient records" : view === "findings" ? "Findings & summary" : "Data collection form"}</strong></div>
+      <header className="app-header"><div className="breadcrumb">PhilPCI-Registry <span>/</span> <strong>{view === "home" ? "Dashboard" : view === "workspace" ? "Coronary map" : view === "records" ? "Patient records" : view === "findings" ? "Findings & summary" : view === "users" ? "Users" : "Data collection form"}</strong></div>
         <div className="header-actions"><PatientSearch patients={patients} selected={activePatient} onSelect={choosePatient} shortcut disabled={busy}/><button className="header-home" disabled={busy} onClick={() => navigate("intake")}>Add patient</button></div>
       </header>
-      {activePatient && <div className="patient-ribbon" role="region" aria-label="Current patient"><div className="ribbon-identity"><span className="patient-avatar" aria-hidden="true">{activePatient.initials.slice(0, 2)}</span><div><span>Current patient</span><strong>{activePatient.patient_code}<small>{activePatient.initials} · {activePatient.age == null ? "Age not recorded" : `${activePatient.age} years`}</small></strong></div></div><span className={`save-state ${dirty ? "is-dirty" : ""}`} role="status"><i aria-hidden="true"/>{busy ? "Saving…" : dirty ? "Unsaved changes" : savedAt ? `Saved at ${savedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "No unsaved changes"}</span></div>}
+      {activePatient && view !== "users" && <div className="patient-ribbon" role="region" aria-label="Current patient"><div className="ribbon-identity"><span className="patient-avatar" aria-hidden="true">{activePatient.initials.slice(0, 2)}</span><div><span>Current patient</span><strong>{activePatient.patient_code}<small>{activePatient.initials} · {activePatient.age == null ? "Age not recorded" : `${activePatient.age} years`}</small></strong></div></div><span className={`save-state ${dirty ? "is-dirty" : ""}`} role="status"><i aria-hidden="true"/>{busy ? "Saving…" : dirty ? "Unsaved changes" : savedAt ? `Saved at ${savedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "No unsaved changes"}</span></div>}
       <main className="workspace">
         {error && <div className="alert" role="alert">{error}</div>}
         {view === "home" && <HomePage repository={repository} patients={patients} activePatient={activePatient} error={patientError} onAddPatient={() => navigate("intake")} onPatientRecords={() => navigate("records")} onOpenPatient={openFindings} onContinue={() => navigate("findings")}/>}
@@ -241,6 +245,7 @@ export function App() {
             setRecordPatient(updated);
           }}
         />}
+        {view === "users" && isAdmin && <UsersPage/>}
         {view === "findings" && <FindingsPage patients={patients} patient={activePatient} findings={findings}
           loading={status === "loading"} loadFailed={status === "error"} onRetry={() => void refresh()} saving={busy} query={query} artery={artery} filteredFindings={filteredFindings}
           onSelectPatient={choosePatient} onQuery={setQuery} onArtery={setArtery} onEdit={edit}

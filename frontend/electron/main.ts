@@ -15,6 +15,8 @@ const backendExe = isWin ? "backend.exe" : "backend";
 
 let backend: ChildProcess | null = null;
 let quitting = false;
+// Held only here, never in the page. Closing the app signs the user out.
+let token: string | null = null;
 
 function startBackend(): void {
   if (!app.isPackaged) return;
@@ -70,12 +72,53 @@ function stopBackend(): void {
   backend = null;
 }
 
+function authHeaders(): Record<string, string> {
+  return token ? { Authorization: `Token ${token}` } : {};
+}
+
+function checkSignedIn(res: Response): void {
+  if (res.status !== 401) return;
+  token = null;
+  for (const win of BrowserWindow.getAllWindows()) win.webContents.send("auth:expired");
+}
+
+// Returns an error message instead of throwing, so the page can show it as written.
+async function signIn(endpoint: "login" | "setup", username: string, password: string) {
+  try {
+    const res = await fetch(`${API}/auth/${endpoint}/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password }),
+    });
+    const data = (await res.json()) as { token?: string; username?: string; is_admin?: boolean; detail?: string };
+    if (!res.ok || !data.token) return { error: data.detail ?? "Sign-in failed." };
+    token = data.token;
+    return { username: data.username, isAdmin: data.is_admin === true };
+  } catch {
+    return { error: "Can't reach the local backend. Check that it is running, then try again." };
+  }
+}
+
+// Like signIn, returns the backend's message so the page can show it as written.
+async function manageUsers(endpoint: string, body: unknown) {
+  const res = await fetch(`${API}/auth/users/${endpoint}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify(body),
+  });
+  checkSignedIn(res);
+  if (res.ok) return {};
+  const data = (await res.json().catch(() => ({}))) as { detail?: string };
+  return { error: data.detail ?? "Couldn't save. Try again." };
+}
+
 async function api(endpoint: string, method = "GET", body?: unknown): Promise<unknown> {
   const res = await fetch(`${API}${endpoint}`, {
     method,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...authHeaders() },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  checkSignedIn(res);
   if (!res.ok) throw new Error(`API ${res.status}: ${await res.text()}`);
   return res.status === 204 ? null : res.json();
 }
@@ -101,6 +144,22 @@ function createWindow(): void {
 }
 
 function registerIpc(): void {
+  ipcMain.handle("auth:status", () => api("/auth/status/"));
+  ipcMain.handle("auth:login", (_e, username: string, password: string) => signIn("login", username, password));
+  ipcMain.handle("auth:setup", (_e, username: string, password: string) => signIn("setup", username, password));
+  ipcMain.handle("users:list", () => api("/auth/users/"));
+  ipcMain.handle("users:create", (_e, username: string, password: string, isAdmin: boolean) =>
+    manageUsers("", { username, password, is_admin: isAdmin }));
+  ipcMain.handle("users:password", (_e, id: number, password: string) =>
+    manageUsers(`${Number(id)}/password/`, { password }));
+  ipcMain.handle("auth:logout", async () => {
+    try {
+      await api("/auth/logout/", "POST");
+    } finally {
+      token = null;
+    }
+  });
+
   ipcMain.handle("patients:list", () => api("/patients/"));
   ipcMain.handle("patients:create", (_e, data) => api("/patients/", "POST", data));
   ipcMain.handle("patients:get", (_e, id: number) => api(`/patients/${Number(id)}/`));
@@ -111,7 +170,8 @@ function registerIpc(): void {
   });
   ipcMain.handle("export:excel", async (event, options?: { patientId?: number; label?: string }) => {
     const query = options?.patientId ? `?patient=${Number(options.patientId)}` : "";
-    const res = await fetch(`${API}/patients/export/excel/${query}`);
+    const res = await fetch(`${API}/patients/export/excel/${query}`, { headers: authHeaders() });
+    checkSignedIn(res);
     if (!res.ok) throw new Error(`API ${res.status}: ${await res.text()}`);
     const file = Buffer.from(await res.arrayBuffer());
     const label = (options?.label ?? "registry").replace(/[^\w-]+/g, "_");
